@@ -43,10 +43,11 @@ export async function getSimulationState() {
   return send('/etat')
 }
 
-export async function startSimulation(detour) {
+export async function startSimulation(interventionId, detour) {
   const csrf = await getCsrf()
 
   const params = new URLSearchParams({
+    interventionId: String(interventionId),
     detour: String(detour),
     gui: 'false',
     delaiMs: '250',

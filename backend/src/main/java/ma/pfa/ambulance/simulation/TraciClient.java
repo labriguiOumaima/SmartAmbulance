@@ -114,10 +114,13 @@ public final class TraciClient implements AutoCloseable {
             }
         }));
 
-        if (!edges.equals(route(id))) {
-            throw new IOException(
-                    "SUMO n'a pas enregistré le détour demandé."
-            );
+        List<String> actual = route(id);
+        int index = routeIndex(id);
+        // SUMO peut conserver les tronçons déjà parcourus en préfixe.
+        // Vérifier exactement le trajet restant à partir de l'index courant.
+        if (index < 0 || index >= actual.size() || !edges.equals(actual.subList(index, actual.size()))) {
+            throw new IOException("SUMO n'a pas enregistré le trajet restant demandé."
+                    + " Index=" + index + ", demandé=" + edges + ", enregistré=" + actual);
         }
     }
 
@@ -235,6 +238,106 @@ public final class TraciClient implements AutoCloseable {
             writeString(out, id);
             out.writeByte(0x0B);
             out.writeDouble(seconds);
+        }));
+    }
+
+    public int routeIndex(String vehicleId) throws IOException {
+        return variable(0xA4, 0x69, vehicleId).readInt();
+    }
+
+    public String lane(String vehicleId) throws IOException {
+        return readString(variable(0xA4, 0x51, vehicleId));
+    }
+
+    public double lanePosition(String vehicleId) throws IOException {
+        return variable(0xA4, 0x56, vehicleId).readDouble();
+    }
+
+    public int stopState(String vehicleId) throws IOException {
+        return variable(0xA4, 0xB5, vehicleId).readInt();
+    }
+
+    public void addRoute(String routeId, List<String> edges)
+            throws IOException {
+        if (edges == null || edges.isEmpty()) {
+            throw new IOException("Impossible de créer une route vide.");
+        }
+
+        exchange(0xC6, bytes(out -> {
+            out.writeByte(0x80);
+            writeString(out, routeId);
+            out.writeByte(0x0E);
+            out.writeInt(edges.size());
+            for (String edge : edges) writeString(out, edge);
+        }));
+    }
+
+    /**
+     * Programme un véhicule immobilisé sur la chaussée.
+     * La route doit exister et autoriser DEFAULT_VEHTYPE (passenger).
+     * SUMO conserve ses contrôles d'insertion : une place occupée
+     * peut retarder l'apparition du véhicule.
+     */
+    public void addStoppedVehicle(
+            String vehicleId,
+            String routeId,
+            String edgeId,
+            int laneIndex,
+            double stopPosition,
+            double durationSeconds
+    ) throws IOException {
+        if (laneIndex < 0 || laneIndex > 127) {
+            throw new IOException("Index de voie non pris en charge : " + laneIndex);
+        }
+        if (!Double.isFinite(stopPosition) || stopPosition <= 10
+                || !Double.isFinite(durationSeconds) || durationSeconds <= 0) {
+            throw new IOException("Position ou durée d'incident invalide.");
+        }
+
+        List<String> values = List.of(
+                routeId, "DEFAULT_VEHTYPE", "now",
+                Integer.toString(laneIndex), Double.toString(stopPosition - 1),
+                "0", "current", "max", "current", "", "", ""
+        );
+
+        exchange(0xC4, bytes(out -> {
+            out.writeByte(0x85);
+            writeString(out, vehicleId);
+            out.writeByte(0x0F);
+            out.writeInt(14);
+            for (String value : values) {
+                out.writeByte(0x0C);
+                writeString(out, value);
+            }
+            out.writeByte(0x09);
+            out.writeInt(0);
+            out.writeByte(0x09);
+            out.writeInt(0);
+        }));
+
+        // Désactive les changements de voie autonomes, conserve
+        // la prévention des collisions et les distances de sécurité.
+        exchange(0xC4, bytes(out -> {
+            out.writeByte(0xB6);
+            writeString(out, vehicleId);
+            out.writeByte(0x09);
+            out.writeInt(512);
+        }));
+
+        // Arrêt sur la voie : aucun indicateur de stationnement.
+        exchange(0xC4, bytes(out -> {
+            out.writeByte(0x12);
+            writeString(out, vehicleId);
+            out.writeByte(0x0F);
+            out.writeInt(4);
+            out.writeByte(0x0C);
+            writeString(out, edgeId);
+            out.writeByte(0x0B);
+            out.writeDouble(stopPosition);
+            out.writeByte(0x08);
+            out.writeByte(laneIndex);
+            out.writeByte(0x0B);
+            out.writeDouble(durationSeconds);
         }));
     }
 

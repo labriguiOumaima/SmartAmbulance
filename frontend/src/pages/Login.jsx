@@ -1,23 +1,28 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { login } from '../api.js'
 import { useAuth } from '../auth.jsx'
 
 const ROUTE = 'M30,220 L130,220 L190,140 L290,140 L340,60 L430,60'
 
 export default function Login() {
-  const [email, setEmail] = useState('')
+  const location = useLocation()
+  const [email, setEmail] = useState(location.state?.email || '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const { signIn } = useAuth()
   const nav = useNavigate()
+  const submitLock = useRef(false)
 
-  const submit = async () => {
+  const submit = async (e) => {
+    e.preventDefault()
+    if (submitLock.current) return
+    submitLock.current = true
     setError(''); setLoading(true)
-    try { signIn(await login(email, password)); nav('/') }
+    try { signIn(await login(email.trim(), password)); nav('/') }
     catch (e) { setError(e.message || 'Identifiants invalides') }
-    finally { setLoading(false) }
+    finally { submitLock.current = false; setLoading(false) }
   }
 
   return (
@@ -29,7 +34,7 @@ export default function Login() {
               <polyline points="2 12 7 12 10 5 14 19 17 12 22 12" />
             </svg>
           </span>
-          Ambulance
+          SmartAmbulance
         </div>
 
         <div className="hero">
@@ -75,16 +80,17 @@ export default function Login() {
       </div>
 
       <div className="login-right">
-        <div className="login-box" onKeyDown={(e) => e.key === 'Enter' && submit()}>
+        <form className="login-box" onSubmit={submit}>
           <h2>Se connecter</h2>
+          {location.state?.message && <p className="notice notice-success" role="status">{location.state.message}</p>}
           <p className="muted">Accédez à votre espace de travail.</p>
-          <label>Adresse e-mail</label>
-          <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="amine@exemple.ma" />
-          <label>Mot de passe</label>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <label htmlFor="login-email">Adresse e-mail</label>
+          <input id="login-email" type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="amine@exemple.ma" />
+          <label htmlFor="login-password">Mot de passe</label>
+          <input id="login-password" required autoComplete="current-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
           {error && <p className="error">{error}</p>}
-          <button className="btn" onClick={submit} disabled={loading}>{loading ? '...' : 'Se connecter'}</button>
-        </div>
+          <button className="btn" type="submit" disabled={loading}>{loading ? 'Connexion…' : 'Se connecter'}</button>
+        </form>
       </div>
     </div>
   )

@@ -11,7 +11,9 @@ import org.w3c.dom.Element;
 
 public final class PrioriteFeux {
 
-    private static final double DETECTION = 150;
+    // Attendre l'approche de la ligne pour observer aussi la file réelle
+    // du dernier tronçon, sans bloquer un mouvement devant l'ambulance.
+    private static final double DETECTION = 40;
     private static final double MAX_CLEARANCE_WAIT = 45;
     private static final double MAX_PRIORITY = 90;
 
@@ -38,6 +40,8 @@ public final class PrioriteFeux {
 
     private final Map<SignalKey, Integer> signalConnections =
             new HashMap<>();
+
+    private final Map<String, Double> cooldown = new HashMap<>();
 
     private String activeId;
     private int activeLink;
@@ -78,7 +82,10 @@ public final class PrioriteFeux {
         if (activeId == null) {
             if (next != null
                     && next.distance() >= 0
-                    && next.distance() <= DETECTION) {
+                    && next.distance() <= DETECTION
+                    && now >= cooldown.getOrDefault(next.id(), 0.0)
+                    && isRed(next)
+                    && !hasConflictingLeader(vehicle, next)) {
 
                 begin(next, now);
             }
@@ -126,34 +133,29 @@ public final class PrioriteFeux {
                 stage = Stage.GREEN;
                 deadline = now + MAX_PRIORITY;
 
-                log(now, "VERT EXCLUSIF POUR AMBULANCE");
+                log(now, "VERT PRIORITAIRE SUR LE PASSAGE AMBULANCE");
             }
 
             case GREEN -> {
-                if (now > deadline) {
-                    throw new IOException(
-                            "Priorité bloquée pour " + activeId
-                            + ". Vérifier les files et les signaux"
-                            + " internes du carrefour."
-                    );
+                if (sameSignal && hasConflictingLeader(vehicle, next)) {
+                    cooldown.put(activeId, now + 30);
+                    exitYellow(now, "PRIORITE SUSPENDUE - LIBERER LA FILE");
+                    return;
                 }
-
-                // Conserve le vert pendant la traversée.
-                if (sameSignal || !isClear()) {
+                if (now > deadline) {
+                    if (isInsideIntersection(vehicle)) throw new IOException(
+                            "L'ambulance reste immobilisée à l'intérieur du carrefour " + activeId);
+                    cooldown.put(activeId, now + 30);
+                    exitYellow(now, "PRIORITE SUSPENDUE - REPRISE DU TRAFIC");
                     return;
                 }
 
-                char[] states = redState.toCharArray();
-                states[activeLink] = 'y';
+                // Conserve le vert pendant la traversée.
+                if (sameSignal || isInsideIntersection(vehicle)) {
+                    return;
+                }
 
-                client.setLightState(
-                        activeId, new String(states)
-                );
-
-                stage = Stage.EXIT_YELLOW;
-                deadline = now + yellowDuration;
-
-                log(now, "JAUNE APRES PASSAGE");
+                exitYellow(now, "JAUNE APRES PASSAGE");
             }
 
             case EXIT_YELLOW -> {
@@ -280,6 +282,47 @@ public final class PrioriteFeux {
         deadline = now + yellowDuration;
 
         log(now, "JAUNE AVANT PRIORITE");
+    }
+
+    private void exitYellow(double now, String message) throws IOException {
+        char[] states = redState.toCharArray();
+        states[activeLink] = 'y';
+        client.setLightState(activeId, new String(states));
+        stage = Stage.EXIT_YELLOW;
+        deadline = now + yellowDuration;
+        log(now, message);
+    }
+
+    private boolean hasConflictingLeader(String vehicle, TraciClient.NextLight target) throws IOException {
+        if (vehicle == null) return false;
+        String lane = client.lane(vehicle);
+        double position = client.lanePosition(vehicle);
+        String leader = null;
+        double smallestGap = Double.POSITIVE_INFINITY;
+        for (String id : client.vehicles()) {
+            if (id.equals(vehicle) || !lane.equals(client.lane(id))) continue;
+            double gap = client.lanePosition(id) - position;
+            if (gap > 0 && gap < smallestGap) { smallestGap = gap; leader = id; }
+        }
+        if (leader == null) return false;
+        var lights = client.nextLights(leader);
+        return !lights.isEmpty() && target.id().equals(lights.get(0).id())
+                && target.linkIndex() != lights.get(0).linkIndex();
+    }
+
+    private boolean isRed(TraciClient.NextLight next) throws IOException {
+        String state = client.lightState(next.id());
+        if (next.linkIndex() < 0 || next.linkIndex() >= state.length())
+            throw new IOException("Index de feu invalide : " + next.id());
+        return Character.toLowerCase(state.charAt(next.linkIndex())) == 'r';
+    }
+
+    private boolean isInsideIntersection(String vehicle) throws IOException {
+        if (vehicle == null) return false;
+        String road = client.road(vehicle);
+        if (!road.startsWith(":")) return false;
+        return internalLanes.getOrDefault(activeId, Set.of()).stream()
+                .anyMatch(lane -> lane.startsWith(road + "_"));
     }
 
     private boolean isClear() throws IOException {

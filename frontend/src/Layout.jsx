@@ -1,35 +1,6 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { useAuth } from './auth.jsx'
-
-export default function Layout() {
-  const { user, signOut } = useAuth()
-  const nav = useNavigate()
-  const admin = user.role === 'ADMIN'
-  const links = admin
-    ? [['/admin/chauffeurs', 'Chauffeurs'], ['/admin/interventions', 'Interventions']]
-    : [['/chauffeur/trajet', 'Trajet en cours'], ['/chauffeur/historique', 'Historique']]
-
-  return (
-    <div className="shell">
-      <aside className="side">
-        <div className="brand">Ambulance</div>
-        <nav>{links.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}</nav>
-        <div className="me"><b>{user.nom}</b><br />{admin ? 'Administrateur' : 'Chauffeur'}</div>
-      </aside>
-      <main className="main">
-        <header className="top">
-          <span>{admin ? 'Espace administrateur' : 'Espace chauffeur'}</span>
-          <button className="logout" onClick={() => { signOut(); nav('/login') }}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-            Se déconnecter
-          </button>
-        </header>
-        <section className="content"><Outlet /></section>
-      </main>
-    </div>
-  )
-}
+import{useEffect,useState}from'react'
+import{NavLink,Outlet,useLocation,useNavigate}from'react-router-dom'
+import{useAuth}from'./auth.jsx'
+import{Avatar,Icon}from'./components/ui.jsx'
+const adminLinks=[['/admin/dashboard','Tableau de bord','dashboard'],['/admin/interventions','Interventions','mission'],['/admin/chauffeurs','Chauffeurs','users'],['/admin/historique','Historique','history']],driverLinks=[['/chauffeur/trajet','Ma mission','mission'],['/chauffeur/historique','Historique','history']]
+export default function Layout(){const{user,signOut}=useAuth(),navigate=useNavigate(),location=useLocation(),[mobileOpen,setMobileOpen]=useState(false),[leaving,setLeaving]=useState(false),admin=user.role==='ADMIN',links=admin?adminLinks:driverLinks,title=[...links,['/parametres','Paramètres']].find(([p])=>p===location.pathname)?.[1]||'SmartAmbulance';useEffect(()=>{setMobileOpen(false)},[location.pathname]);async function logout(){if(leaving)return;setLeaving(true);if(await signOut())navigate('/login',{replace:true});setLeaving(false)}return <div className="shell"><a className="skip-link" href="#page-content">Aller au contenu</a>{mobileOpen&&<button className="sidebar-scrim" aria-label="Fermer la navigation" onClick={()=>setMobileOpen(false)}/>}<aside className={`side ${mobileOpen?'side-open':''}`}><div className="brand"><span className="brand-mark"><Icon name="pulse" size={24}/></span><div>SmartAmbulance<small>Gestion des interventions</small></div></div><div className="nav-caption">ESPACE {admin?'ADMINISTRATEUR':'CHAUFFEUR'}</div><nav aria-label="Navigation principale">{links.map(([to,label,icon])=><NavLink key={to} to={to}><Icon name={icon}/><span>{label}</span></NavLink>)}</nav><div className="side-bottom"><NavLink className="side-setting" to="/parametres"><Icon name="settings"/><span>Paramètres</span></NavLink><button className="side-logout" onClick={logout} disabled={leaving}><Icon name="logout"/><span>{leaving?'Déconnexion…':'Se déconnecter'}</span></button><div className="me"><Avatar name={user.nom}/><div><b>{user.nom}</b><small>{admin?'Administrateur':'Chauffeur'}</small></div></div></div></aside><main className="main"><header className="top"><div className="top-left"><button className="icon-button mobile-menu" aria-label="Ouvrir la navigation" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(!mobileOpen)}><Icon name="menu"/></button><span className="breadcrumb">{admin?'Administration':'Espace chauffeur'}<span>/</span><b>{title}</b></span></div><div className="top-account"><Avatar name={user.nom} small/><span>{user.nom}</span></div></header><section id="page-content" className="content"><Outlet/></section></main></div>}

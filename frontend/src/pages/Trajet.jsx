@@ -1,443 +1,129 @@
+import { usePreferences } from '../preferences.jsx'
 import { useEffect, useRef, useState } from 'react'
+import { divIcon } from 'leaflet'
+import { MapContainer, TileLayer, Polyline, Marker, CircleMarker, Tooltip, useMap } from 'react-leaflet'
+import { getAssignedMissions } from '../missionApi.js'
+import { getFeuScene, startFeuSimulation } from '../feuSimulationApi.js'
 
-import {
-  MapContainer,
-  TileLayer,
-  Polyline,
-  CircleMarker,
-  Tooltip,
-  useMap,
-} from 'react-leaflet'
-
-import {
-  getSimulationState,
-  startSimulation,
-} from '../simulationApi.js'
-
-const CASABLANCA = [33.5731, -7.5898]
-
-const RUNNING_STATUSES = new Set([
-  'DEMARRAGE',
-  'ATTENTE_DEPART',
-  'EN_ROUTE',
-  'AU_POINT_DE_SOINS',
-])
-
-const STATUS_LABELS = {
-  INACTIVE: 'En attente',
-  DEMARRAGE: 'Démarrage',
-  ATTENTE_DEPART: 'Préparation du départ',
-  EN_ROUTE: 'En route',
-  AU_POINT_DE_SOINS: 'Au point de soins',
-  ARRIVEE: 'Terminée',
-  ERREUR: 'Erreur',
+const CASABLANCA = [33.588, -7.625]
+const RUNNING = new Set(['DEMARRAGE', 'ATTENTE_DEPART', 'EN_ROUTE', 'AU_POINT_DE_SOINS'])
+const LABELS = { INACTIVE: 'En attente', DEMARRAGE: 'Démarrage', ATTENTE_DEPART: 'Préparation du départ',
+  EN_ROUTE: 'En route', AU_POINT_DE_SOINS: 'Au point de soins', ARRIVEE: 'Terminée', ERREUR: 'Erreur' }
+const EMPTY = { statut: 'INACTIVE', route: [], vehicules: [], feux: [], blocages: [] }
+function emojiIcon(emoji, size) {
+  return divIcon({ className: '', html: `<div style="font-size:${size}px;line-height:1;filter:drop-shadow(0 2px 2px #0005)">${emoji}</div>`,
+    iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
 }
-
-function toLatLng(point) {
-  if (
-    !point ||
-    !Number.isFinite(point.lat) ||
-    !Number.isFinite(point.lng)
-  ) {
-    return null
-  }
-
-  return [point.lat, point.lng]
-}
-
+const ambulanceIcon = emojiIcon('🚑', 34), carIcon = emojiIcon('🚗', 22)
+const hospitalIcon = emojiIcon('🏥', 30), blockageIcon = emojiIcon('⛔', 30)
+function coordinates(p) { return Number.isFinite(p?.lat) && Number.isFinite(p?.lng) ? [p.lat, p.lng] : null }
+function lightColor(s) { return ({ r: '#ef4444', y: '#f59e0b', g: '#22c55e' })[String(s || '').toLowerCase()] || '#64748b' }
+function lightLabel(s) { return ({ r: 'Rouge', y: 'Jaune', g: 'Vert' })[String(s || '').toLowerCase()] || 'Inactif' }
 function FitRoute({ points }) {
-  const map = useMap()
-
-  // Cette signature reste identique pendant le déplacement.
-  // La carte ne se recentre donc pas à chaque actualisation.
-  const signature = points
-    .map(([lat, lng]) => `${lat},${lng}`)
-    .join('|')
-
+  const map = useMap(), signature = points.map(([lat, lng]) => `${lat},${lng}`).join('|')
   useEffect(() => {
-    if (!signature) return
-
-    const bounds = signature.split('|').map((point) =>
-      point.split(',').map(Number)
-    )
-
-    map.fitBounds(bounds, {
-      padding: [40, 40],
-      maxZoom: 16,
-    })
+    if (signature) map.fitBounds(signature.split('|').map(p => p.split(',').map(Number)), { padding: [55, 55], maxZoom: 16 })
   }, [map, signature])
-
   return null
 }
-
-function distanceKm(points) {
-  if (points.length < 2) return null
-
-  const radius = 6371
-  const rad = (value) => (value * Math.PI) / 180
-
-  let total = 0
-
-  for (let i = 1; i < points.length; i++) {
-    const [lat1, lng1] = points[i - 1]
-    const [lat2, lng2] = points[i]
-
-    const a =
-      Math.sin(rad(lat2 - lat1) / 2) ** 2 +
-      Math.cos(rad(lat1)) *
-        Math.cos(rad(lat2)) *
-        Math.sin(rad(lng2 - lng1) / 2) ** 2
-
-    const bounded = Math.max(0, Math.min(1, a))
-
-    total +=
-      2 * radius * Math.asin(Math.sqrt(bounded))
-  }
-
-  return total
+function duration(s) {
+  if (!Number.isFinite(s.depart) || !Number.isFinite(s.tempsSimulation)) return '—'
+  const n = Math.max(0, Math.floor(s.tempsSimulation - s.depart))
+  return `${Math.floor(n / 60)} min ${String(n % 60).padStart(2, '0')} s`
 }
-
-function formatDuration(seconds) {
-  if (seconds === null) return '—'
-
-  const minutes = Math.floor(seconds / 60)
-  const remaining = seconds % 60
-
-  if (minutes === 0) {
-    return `${remaining} s`
-  }
-
-  return `${minutes} min ${String(remaining).padStart(2, '0')} s`
-}
-
-function statusMessage(state) {
-  if (!state) {
-    return 'Chargement du dernier état de la simulation.'
-  }
-
-  if (state.erreur) {
-    return state.statut === 'ARRIVEE'
-      ? 'Le trajet est terminé, mais son enregistrement doit être vérifié.'
-      : 'La simulation a rencontré une erreur.'
-  }
-
-  switch (state.statut) {
-    case 'INACTIVE':
-      return 'Choisis un essai pour démarrer la simulation.'
-
-    case 'DEMARRAGE':
-    case 'ATTENTE_DEPART':
-      return 'La simulation prépare le départ de l’ambulance.'
-
-    case 'EN_ROUTE':
-      return state.detourApplique
-        ? 'L’ambulance suit le détour calculé par A*.'
-        : 'L’ambulance suit le trajet sans détour.'
-
-    case 'AU_POINT_DE_SOINS':
-      return 'L’ambulance effectue son arrêt au point de soins.'
-
-    case 'ARRIVEE':
-      return 'L’ambulance a terminé son trajet.'
-
-    default:
-      return 'État transmis par la simulation.'
-  }
-}
-
 export default function Trajet() {
-  const [state, setState] = useState(null)
-  const [pollError, setPollError] = useState('')
-  const [actionError, setActionError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-
-  const mounted = useRef(false)
-  const startLock = useRef(false)
-  const revision = useRef(0)
-
+  const { preferences } = usePreferences()
+  const [snapshot, setSnapshot] = useState(EMPTY), [missions, setMissions] = useState([])
+  const [selectedId, setSelectedId] = useState(''), [ready, setReady] = useState(false)
+  const [busy, setBusy] = useState(false), [pollError, setPollError] = useState(''), [actionError, setActionError] = useState('')
+  const mounted = useRef(false), actionLock = useRef(false), revision = useRef(0)
   useEffect(() => {
     mounted.current = true
-
-    let cancelled = false
-    let timer
-    let sessionExpired = false
-
+    let cancelled = false, timer, expired = false
     async function load() {
-      const requestRevision = revision.current
-
+      const currentRevision = revision.current
       try {
-        const snapshot = await getSimulationState()
-
-        if (
-          !cancelled &&
-          requestRevision === revision.current
-        ) {
-          setState(snapshot)
-          setPollError('')
+        const [s, assigned] = await Promise.all([getFeuScene(), getAssignedMissions()])
+        if (cancelled || currentRevision !== revision.current) return
+        setSnapshot(s); setMissions(assigned); setReady(true); setPollError('')
+        setSelectedId(current => {
+          if (assigned.some(m => String(m.id) === current)) return current
+          const next = assigned.find(m => m.statut === 'EN_COURS') || assigned[0]
+          return next ? String(next.id) : ''
+        })
+      } catch (e) {
+        if (!cancelled && currentRevision === revision.current) {
+          setReady(false); setPollError(e.message)
+          if (e.status === 401) expired = true
         }
-      } catch (error) {
-        if (
-          !cancelled &&
-          requestRevision === revision.current
-        ) {
-          setPollError(error.message)
-
-          if (error.status === 401) {
-            sessionExpired = true
-          }
-        }
-      } finally {
-        if (!cancelled && !sessionExpired) {
-          timer = setTimeout(load, 500)
-        }
-      }
+      } finally { if (!cancelled && !expired) timer = setTimeout(load, 1000) }
     }
-
     load()
-
-    return () => {
-      cancelled = true
-      mounted.current = false
-      clearTimeout(timer)
-    }
+    return () => { cancelled = true; mounted.current = false; clearTimeout(timer) }
   }, [])
-
-  async function launch(detour) {
-    if (startLock.current) return
-
-    startLock.current = true
-    revision.current += 1
-
-    setSubmitting(true)
-    setActionError('')
-
+  const mission = missions.find(m => String(m.id) === selectedId)
+  const scene = selectedId && snapshot.interventionId !== Number(selectedId) ? EMPTY : snapshot
+  const running = busy || RUNNING.has(snapshot.statut) || missions.some(m => m.statut === 'EN_COURS')
+  const canStart = ready && mission?.executable && !running && !pollError
+  async function start() {
+    if (!canStart || actionLock.current) return
+    actionLock.current = true; revision.current += 1; setBusy(true); setActionError('')
     try {
-      const result = await startSimulation(detour)
-
-      if (mounted.current) {
-        // Évite qu'une ancienne lecture remplace le résultat final.
-        revision.current += 1
-
-        if (result.etat) {
-          setState(result.etat)
-          setPollError('')
-        }
-      }
-    } catch (error) {
-      if (mounted.current) {
-        setActionError(error.message)
-      }
-    } finally {
-      startLock.current = false
-
-      if (mounted.current) {
-        setSubmitting(false)
-      }
-    }
+      const result = await startFeuSimulation(mission.id)
+      if (!mounted.current) return
+      revision.current += 1; setSnapshot(result)
+      setMissions(current => current.filter(m => m.id !== result.interventionId))
+      setSelectedId(''); setPollError('')
+    } catch (e) { if (mounted.current) setActionError(e.message) }
+    finally { actionLock.current = false; if (mounted.current) setBusy(false) }
   }
-
-  const route = Array.isArray(state?.route)
-    ? state.route.map(toLatLng).filter(Boolean)
-    : []
-
-  const ambulance = toLatLng(state?.position)
-
-  const destination =
-    route.length > 0 ? route[route.length - 1] : null
-
-  const distance = distanceKm(route)
-
-  const elapsed =
-    Number.isFinite(state?.depart) &&
-    Number.isFinite(state?.tempsSimulation)
-      ? Math.max(
-          0,
-          Math.floor(
-            state.tempsSimulation - state.depart
-          )
-        )
-      : null
-
-  const speed =
-    ambulance && Number.isFinite(state?.vitesse)
-      ? Math.round(state.vitesse * 3.6)
-      : null
-
-  const running =
-    submitting || RUNNING_STATUSES.has(state?.statut)
-
-  const badge =
-    state?.statut === 'ERREUR' || state?.erreur
-      ? 'danger'
-      : state?.statut === 'ARRIVEE'
-        ? 'ok'
-        : 'warn'
-
-  const label =
-    STATUS_LABELS[state?.statut] || 'Chargement'
-
-  return (
-    <>
-      <div className="row">
-        <div>
-          <h1>Trajet de l’ambulance</h1>
-
-          <p className="muted">
-            Destination · Point de soins du scénario
-          </p>
-        </div>
-
-        {state && (
-          <span className={`pill ${badge}`}>
-            {label}
-          </span>
-        )}
+  const route = (scene.route || []).map(coordinates).filter(Boolean)
+  const initial = preferences.originalRoute && scene.detourApplique ? (scene.routeInitiale || []).map(coordinates).filter(Boolean) : []
+  const ambulance = coordinates(scene.ambulance?.position), destination = route.length ? route[route.length - 1] : null
+  const speed = Number.isFinite(scene.ambulance?.vitesse) ? Math.round(scene.ambulance.vitesse * 3.6) : null
+  const badge = scene.statut === 'ERREUR' ? 'danger' : scene.statut === 'ARRIVEE' ? 'ok' : 'warn'
+  const incident = Boolean(scene.blocages?.length)
+  return <>
+    <div className="row"><div><h1>Ma mission</h1><p className="muted">{mission?.destination || 'Point de soins du scénario SUMO'}</p></div>
+      <span className={`pill ${badge}`}>{LABELS[scene.statut] || scene.statut}</span></div>
+    <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginBottom: 20, padding: 18 }}>
+      <div style={{ flex: '1 1 280px' }}><label htmlFor="mission">Mission attribuée</label>
+        <select id="mission" value={selectedId} disabled={!ready || running} onChange={e => setSelectedId(e.target.value)} style={{ width: '100%', marginTop: 8 }}>
+          <option value="">Choisir une mission…</option>
+          {missions.map(m => <option key={m.id} value={m.id}>INT-{String(m.id).padStart(3, '0')} · {m.destination || 'Destination à préciser'}</option>)}
+        </select></div>
+      <button type="button" className="btn" disabled={!canStart} onClick={start}>{running ? 'Mission en cours…' : 'Démarrer la mission'}</button>
+    </div>
+    {ready && !missions.length && !running && <p className="muted">Aucune mission à démarrer. L’administrateur doit t’attribuer une nouvelle intervention.</p>}
+    {mission && !mission.executable && mission.statut === 'AFFECTEE' && <p role="alert">L’administrateur doit sélectionner une destination du scénario dans cette mission.</p>}
+    {(actionError || pollError || scene.erreur) && <p role="alert">{actionError || pollError || scene.erreur}</p>}
+    <div role="status" aria-live="polite" style={{ marginBottom: 16, padding: '14px 18px', borderRadius: 12,
+      background: incident ? '#fff1e6' : '#e8f5f3', color: incident ? '#9a3412' : '#115e59' }}>
+      <b>{incident ? (scene.detourApplique ? 'Blocage détecté · Itinéraire recalculé' : 'Blocage détecté') : 'Suivi du trafic'}</b>
+      <div style={{ marginTop: 5 }}>{scene.message || 'Sélectionne une mission attribuée pour commencer.'}</div></div>
+    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', padding: '16px 20px', borderBottom: '1px solid #e2e8f0' }}>
+        <span><b>Durée simulée :</b> {duration(scene)}</span><span><b>Vitesse :</b> {speed === null ? '—' : `${speed} km/h`}</span>
+        <span><b>Véhicules présents :</b> {(scene.vehicules || []).length}</span></div>
+      <MapContainer center={CASABLANCA} zoom={15} style={{ height: '65vh', minHeight: 420, width: '100%' }}>
+        <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        <FitRoute points={[...initial, ...route]} />
+        {initial.length > 1 && <Polyline positions={initial} pathOptions={{ color: '#64748b', weight: 4, dashArray: '8 8', opacity: 0.6 }}><Tooltip>Trajet initial</Tooltip></Polyline>}
+        {route.length > 1 && <Polyline positions={route} pathOptions={{ color: '#2563eb', weight: 6, opacity: 0.85 }} />}
+        {preferences.vehicles && (scene.vehicules || []).map(v => { const pos = coordinates(v.position)
+          return pos && <Marker key={v.id} position={pos} icon={carIcon} zIndexOffset={100}><Tooltip>Véhicule · {Math.round(v.vitesse * 3.6)} km/h</Tooltip></Marker> })}
+        {preferences.lights && (scene.feux || []).map(f => { const pos = coordinates(f.position)
+          return pos && <CircleMarker key={`${f.id}-${f.index}`} center={pos} radius={9} pathOptions={{ color: '#fff', weight: 3, fillColor: lightColor(f.etat), fillOpacity: 1 }}>
+            <Tooltip>Feu : {lightLabel(f.etat)}{f.prioritaire ? ' · Passage prioritaire' : ''}</Tooltip></CircleMarker> })}
+        {(scene.blocages || []).map(b => { const pos = coordinates(b.position)
+          return pos && <Marker key={b.troncon} position={pos} icon={blockageIcon} zIndexOffset={700}><Tooltip>Blocage détecté · tronçon {b.troncon}</Tooltip></Marker> })}
+        {destination && <Marker position={destination} icon={hospitalIcon}><Tooltip>Point de soins</Tooltip></Marker>}
+        {ambulance && <Marker position={ambulance} icon={ambulanceIcon} zIndexOffset={1000}><Tooltip>Ambulance</Tooltip></Marker>}
+      </MapContainer>
+      <div style={{ padding: '14px 20px' }}><b>Simulation du trafic et des incidents</b>
+        <p className="muted" style={{ marginBottom: 0 }}>Voitures et feux simulés dans SUMO. Un blocage peut être généré pendant la mission ; le système le détecte avant de recalculer le trajet.</p>
+        {scene.detourApplique && <p className="muted">Gris pointillé : trajet initial · Bleu : trajet recalculé · ⛔ : blocage détecté.</p>}
       </div>
-
-      <div className="demo">
-        Essai :
-
-        <button
-          type="button"
-          className={
-            'chip' +
-            (route.length > 0 &&
-            !state?.detourApplique
-              ? ' on'
-              : '')
-          }
-          disabled={running || !state}
-          onClick={() => launch(false)}
-        >
-          Sans détour
-        </button>
-
-        <button
-          type="button"
-          className={
-            'chip' +
-            (state?.detourApplique ? ' on' : '')
-          }
-          disabled={running || !state}
-          onClick={() => launch(true)}
-        >
-          Avec détour A*
-        </button>
-
-        {submitting && (
-          <span>Simulation en cours…</span>
-        )}
-      </div>
-
-      <p className="muted">
-        Simulation accélérée. La priorité aux feux
-        est activée dans les deux essais.
-      </p>
-
-      {(actionError || pollError) && (
-        <p role="alert">
-          {actionError || pollError}
-        </p>
-      )}
-
-      <div className="grid">
-        <div className="mapbox">
-          <MapContainer
-            center={CASABLANCA}
-            zoom={14}
-            style={{
-              height: '100%',
-              width: '100%',
-            }}
-          >
-            <TileLayer
-              attribution="&copy; OpenStreetMap"
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
-
-            <FitRoute points={route} />
-
-            {route.length > 1 && (
-              <Polyline
-                positions={route}
-                pathOptions={{
-                  color: '#1d63d6',
-                  weight: 6,
-                }}
-              />
-            )}
-
-            {ambulance && (
-              <CircleMarker
-                center={ambulance}
-                radius={9}
-                pathOptions={{
-                  color: '#fff',
-                  fillColor: '#1d63d6',
-                  fillOpacity: 1,
-                  weight: 3,
-                }}
-              >
-                <Tooltip>Ambulance</Tooltip>
-              </CircleMarker>
-            )}
-
-            {destination && (
-              <CircleMarker
-                center={destination}
-                radius={9}
-                pathOptions={{
-                  color: '#fff',
-                  fillColor: '#10263b',
-                  fillOpacity: 1,
-                  weight: 3,
-                }}
-              >
-                <Tooltip>
-                  Fin du trajet du scénario
-                </Tooltip>
-              </CircleMarker>
-            )}
-          </MapContainer>
-        </div>
-
-        <aside className="card">
-          <p className="muted">
-            Durée simulée depuis le départ
-          </p>
-
-          <div className="big">
-            {formatDuration(elapsed)}
-          </div>
-
-          <p className="muted">
-            Longueur du trajet :{' '}
-            {distance === null
-              ? '—'
-              : `${distance.toFixed(2)} km`}
-          </p>
-
-          <p className="muted">
-            Vitesse :{' '}
-            {speed === null ? '—' : `${speed} km/h`}
-          </p>
-
-          <hr />
-
-          <b>État du trajet</b>
-          <br />
-
-          {state && (
-            <span className={`pill ${badge}`}>
-              {label}
-            </span>
-          )}
-
-          <p className="muted">
-            {statusMessage(state)}
-          </p>
-        </aside>
-      </div>
-    </>
-  )
+    </div>
+  </>
 }

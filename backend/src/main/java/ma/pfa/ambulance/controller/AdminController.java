@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 import ma.pfa.ambulance.entity.InterventionEntity;
+import ma.pfa.ambulance.service.DestinationCatalogue;
 import ma.pfa.ambulance.entity.UtilisateurEntity;
 import ma.pfa.ambulance.entity.UtilisateurEntity.Role;
 import ma.pfa.ambulance.repository.InterventionRepository;
@@ -60,7 +61,7 @@ public class AdminController {
     ) {}
 
     public record MissionRequest(
-            @NotBlank @Size(max = 150) String destination,
+            @NotBlank @Size(max = 40) String destinationCode,
             @Size(max = 1000) String description
     ) {}
 
@@ -71,6 +72,7 @@ public class AdminController {
     public record MissionDto(
             Long id,
             String destination,
+            String destinationCode,
             String description,
             Instant date,
             String statut,
@@ -205,7 +207,8 @@ public class AdminController {
                 "EN_ATTENTE", false, 0, null, null
         );
 
-        mission.setDestinationNom(request.destination());
+        mission.setDestinationNom(DestinationCatalogue.name(request.destinationCode()));
+        mission.setDestinationCode(request.destinationCode());
         mission.setDescription(request.description());
 
         return missionDto(
@@ -218,10 +221,11 @@ public class AdminController {
             @PathVariable Long id,
             @Valid @RequestBody MissionRequest request
     ) {
-        var mission = requireMission(id);
+        var mission = lockMission(id);
         requireEditable(mission);
 
-        mission.setDestinationNom(request.destination());
+        mission.setDestinationNom(DestinationCatalogue.name(request.destinationCode()));
+        mission.setDestinationCode(request.destinationCode());
         mission.setDescription(request.description());
 
         return missionDto(
@@ -232,7 +236,7 @@ public class AdminController {
     @DeleteMapping("/interventions/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void supprimerMission(@PathVariable Long id) {
-        var mission = requireMission(id);
+        var mission = lockMission(id);
         requireEditable(mission);
 
         interventions.delete(mission);
@@ -244,7 +248,7 @@ public class AdminController {
             @PathVariable Long id,
             @Valid @RequestBody AssignRequest request
     ) {
-        var mission = requireMission(id);
+        var mission = lockMission(id);
         requireEditable(mission);
 
         if (request.chauffeurId() == null) {
@@ -291,6 +295,10 @@ public class AdminController {
                 );
     }
 
+    private InterventionEntity lockMission(Long id) {
+        return interventions.lockById(id).orElseThrow(() -> problem(HttpStatus.NOT_FOUND, "Intervention introuvable."));
+    }
+
     private static boolean editable(InterventionEntity mission) {
         return "EN_ATTENTE".equals(mission.getStatut())
                 || "AFFECTEE".equals(mission.getStatut());
@@ -332,6 +340,7 @@ public class AdminController {
                 mission.getDestinationNom() == null
                         ? "Destination non renseignée"
                         : mission.getDestinationNom(),
+                mission.getDestinationCode(),
                 mission.getDescription(),
                 mission.getDateCreation(),
                 mission.getStatut(),

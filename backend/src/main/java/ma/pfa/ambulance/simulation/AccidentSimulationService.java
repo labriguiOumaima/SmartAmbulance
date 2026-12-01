@@ -3,7 +3,6 @@ package ma.pfa.ambulance.simulation;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -11,15 +10,14 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
 
 import ma.pfa.ambulance.dto.Point;
-import ma.pfa.ambulance.entity.InterventionEntity;
-import ma.pfa.ambulance.entity.UtilisateurEntity;
-import ma.pfa.ambulance.repository.InterventionRepository;
-import ma.pfa.ambulance.repository.UtilisateurRepository;
 import ma.pfa.ambulance.service.ReseauSumoService;
+import ma.pfa.ambulance.service.DestinationCatalogue;
+import ma.pfa.ambulance.service.MissionExecutionService;
+import ma.pfa.ambulance.service.MissionExecutionService.Started;
+import org.springframework.security.core.Authentication;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,38 +27,39 @@ public class AccidentSimulationService {
 
     public static final String AMBULANCE = "AMBULANCE";
     public static final String BLOCKED = "-421566989#1";
-    public static final String DESTINATION = "588802766#1";
+    public static final String DESTINATION = DestinationCatalogue.TRONCON;
 
     private final SumoConfiguration config;
     private final ReseauSumoService routing;
-    private final InterventionRepository interventionRepository;
-    private final UtilisateurRepository utilisateurRepository;
+    private final MissionExecutionService missions;
+    private final SimulationCoordinator coordinator;
+    private record OwnedState(Started mission, State state) {}
+    private volatile OwnedState current = new OwnedState(null, empty());
 
-    private final AtomicBoolean running = new AtomicBoolean();
-
-    private volatile State state = new State(
-            "INACTIVE", 0, null, null, 0, false,
-            List.of(), List.of(), List.of(),
-            null, null, null, null
-    );
-
-    public AccidentSimulationService(
-            SumoConfiguration config,
-            ReseauSumoService routing,
-            InterventionRepository interventionRepository,
-            UtilisateurRepository utilisateurRepository
-    ) {
+    public AccidentSimulationService(SumoConfiguration config, ReseauSumoService routing,
+                                     MissionExecutionService missions, SimulationCoordinator coordinator) {
         this.config = config;
         this.routing = routing;
-        this.interventionRepository = interventionRepository;
-        this.utilisateurRepository = utilisateurRepository;
+        this.missions = missions;
+        this.coordinator = coordinator;
     }
 
-    public State state() {
-        return state;
+    public State state(Authentication auth) {
+        var snapshot = current;
+        if (missions.visible(snapshot.mission(), auth)) return snapshot.state();
+        return empty();
     }
 
-    public Result run(boolean detour, boolean gui, int delayMs) {
+    private static State empty() {
+        return new State(null, null, "INACTIVE", 0, null, null, 0, false,
+                List.of(), List.of(), List.of(), null, null, null, null);
+    }
+
+    private void publish(Started mission, State state) {
+        current = new OwnedState(mission, state);
+    }
+
+    public Result run(Long interventionId, boolean detour, boolean gui, int delayMs) {
         if (delayMs < 0 || delayMs > 1000) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -68,7 +67,7 @@ public class AccidentSimulationService {
             );
         }
 
-        if (!running.compareAndSet(false, true)) {
+        if (!coordinator.acquire()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Une simulation est déjà en cours."
@@ -79,15 +78,16 @@ public class AccidentSimulationService {
         Result result = null;
         var trace = new ArrayList<Sample>();
 
+        Started mission = null;
+        boolean completed = false;
         try {
-            // Identité issue de la session Spring Security.
-            UtilisateurEntity utilisateur = utilisateurConnecte();
+            mission = missions.start(interventionId, SecurityContextHolder.getContext().getAuthentication());
 
-            state = new State(
+            publish(mission, new State(mission.id(), mission.destination(),
                     "DEMARRAGE", 0, null, null, 0, false,
                     List.of(), List.of(), List.of(),
                     null, null, null, null
-            );
+            ));
 
             try (SumoSession session = SumoSession.open(config, gui)) {
                 output = session.output();
@@ -130,14 +130,14 @@ public class AccidentSimulationService {
                             );
                         }
 
-                        state = new State(
+                        State arrived = new State(mission.id(), mission.destination(),
                                 "ARRIVEE", second, position, road, 0,
                                 applied, original, route, geometry,
                                 departed, care, (double) second, null
                         );
 
                         result = new Result(
-                                state,
+                                arrived,
                                 List.copyOf(visited),
                                 List.copyOf(trace)
                         );
@@ -198,26 +198,26 @@ public class AccidentSimulationService {
                                 new Sample(second, road, position, speed)
                         );
 
-                        state = new State(
+                        publish(mission, new State(mission.id(), mission.destination(),
                                 care == null
                                         ? "EN_ROUTE"
                                         : "AU_POINT_DE_SOINS",
                                 second, position, road, speed,
                                 applied, original, route, geometry,
                                 departed, care, null, null
-                        );
+                        ));
 
                     } else if (departed != null) {
                         throw new IOException(
                                 "L'ambulance a disparu sans événement d'arrivée."
                         );
                     } else {
-                        state = new State(
+                        publish(mission, new State(mission.id(), mission.destination(),
                                 "ATTENTE_DEPART", second,
                                 null, null, 0, false,
                                 List.of(), List.of(), List.of(),
                                 null, null, null, null
-                        );
+                        ));
                     }
 
                     if (delayMs > 0 && departed != null) {
@@ -232,7 +232,10 @@ public class AccidentSimulationService {
                 }
             }
 
-            enregistrerIntervention(result.etat(), utilisateur);
+            State finalState = result.etat();
+            missions.finish(mission, finalState.detourApplique(), finalState.tempsSimulation(), finalState.position());
+            completed = true;
+            publish(mission, finalState);
 
             return result;
 
@@ -241,14 +244,14 @@ public class AccidentSimulationService {
                 Thread.currentThread().interrupt();
             }
 
-            State previous = state;
+            State previous = current.state();
 
             String message = e.getMessage()
                     + (output == null
                     ? ""
                     : " — détails : " + output.resolve("sumo.log"));
 
-            state = new State(
+            publish(mission, new State(mission.id(), mission.destination(),
                     "ERREUR",
                     previous.tempsSimulation(),
                     previous.position(),
@@ -262,91 +265,39 @@ public class AccidentSimulationService {
                     previous.arriveeSoins(),
                     null,
                     message
-            );
+            ));
+
+            recordFailure(mission, message, e);
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY, message, e
             );
 
+        } catch (RuntimeException e) {
+            if (mission != null && !completed) {
+                State previous = current.state();
+                String message = e instanceof DataAccessException
+                        ? "Enregistrement PostgreSQL impossible. Vérifiez cette mission avant de la relancer."
+                        : "Simulation interrompue : " + e.getMessage();
+                publish(mission, new State(mission.id(), mission.destination(), "ERREUR",
+                        previous.tempsSimulation(), previous.position(), previous.troncon(), previous.vitesse(),
+                        previous.detourApplique(), previous.routeInitiale(), previous.troncons(), previous.route(),
+                        previous.depart(), previous.arriveeSoins(), null, message));
+                recordFailure(mission, message, e);
+            }
+            throw e;
         } finally {
-            running.set(false);
+            coordinator.release();
         }
     }
 
-    private UtilisateurEntity utilisateurConnecte() {
-        var authentication = SecurityContextHolder
-                .getContext()
-                .getAuthentication();
-
-        if (authentication == null
-                || !authentication.isAuthenticated()
-                || authentication instanceof AnonymousAuthenticationToken) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Connexion requise."
-            );
-        }
-
-        return utilisateurRepository
-                .findByEmail(authentication.getName())
-                .orElseThrow(
-                        () -> new ResponseStatusException(
-                                HttpStatus.UNAUTHORIZED,
-                                "Compte connecté introuvable."
-                        )
-                );
-    }
-
-    private void enregistrerIntervention(
-            State finalState,
-            UtilisateurEntity utilisateur
-    ) {
-        Point position = finalState.position();
-
-        var intervention = new InterventionEntity(
-                finalState.statut(),
-                finalState.detourApplique(),
-                finalState.tempsSimulation(),
-                position == null ? null : position.lat(),
-                position == null ? null : position.lng()
-        );
-
-        intervention.setUtilisateur(utilisateur);
-
+    private void recordFailure(Started mission, String message, Exception original) {
+        var state = current.state();
         try {
-            var saved = interventionRepository.save(intervention);
-
-            System.out.printf(
-                    "BDD | Intervention enregistrée"
-                    + " | id=%d | utilisateur=%s%n",
-                    saved.getId(),
-                    utilisateur.getEmail()
-            );
-
-        } catch (DataAccessException e) {
-            String message =
-                    "Simulation terminée, mais l'enregistrement"
-                    + " dans PostgreSQL a échoué.";
-
-            state = new State(
-                    finalState.statut(),
-                    finalState.tempsSimulation(),
-                    finalState.position(),
-                    finalState.troncon(),
-                    finalState.vitesse(),
-                    finalState.detourApplique(),
-                    finalState.routeInitiale(),
-                    finalState.troncons(),
-                    finalState.route(),
-                    finalState.depart(),
-                    finalState.arriveeSoins(),
-                    finalState.fin(),
-                    message
-            );
-
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, message, e
-            );
+            missions.fail(mission, state.detourApplique(), state.tempsSimulation(), state.position(), message);
+        } catch (RuntimeException persistenceFailure) {
+            // Conserver l'erreur initiale ; aucune deuxième intervention n'est créée.
+            original.addSuppressed(persistenceFailure);
         }
     }
 
@@ -423,6 +374,8 @@ public class AccidentSimulationService {
     }
 
     public record State(
+            Long interventionId,
+            String destinationNom,
             String statut,
             double tempsSimulation,
             Point position,

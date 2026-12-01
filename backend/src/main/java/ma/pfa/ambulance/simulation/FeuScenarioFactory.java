@@ -19,9 +19,15 @@ public final class FeuScenarioFactory {
     private FeuScenarioFactory() {
     }
 
-    public static Prepared prepare(
-            SumoConfiguration config
-    ) throws IOException {
+    public static Prepared prepare(SumoConfiguration config) throws IOException {
+        return prepare(config, 42, false);
+    }
+
+    public static Prepared prepare(SumoConfiguration config, int seed) throws IOException {
+        return prepare(config, seed, true);
+    }
+
+    private static Prepared prepare(SumoConfiguration config, int seed, boolean aleatoire) throws IOException {
 
         try {
             Path directory = config.root()
@@ -91,6 +97,8 @@ public final class FeuScenarioFactory {
                         "Premier feu GS_2138359128 introuvable."
                 );
             }
+
+            if (aleatoire) randomizeSignals(network, seed);
 
             Path generatedNetwork =
                     directory.resolve("reseau-feu.net.xml");
@@ -188,7 +196,7 @@ public final class FeuScenarioFactory {
                     scenario, root, "random_number"
             );
 
-            option(scenario, random, "seed", "42");
+            option(scenario, random, "seed", Integer.toString(seed));
 
             Path generatedScenario =
                     directory.resolve("feu-rouge.sumocfg");
@@ -206,6 +214,31 @@ public final class FeuScenarioFactory {
                     + e.getMessage(),
                     e
             );
+        }
+    }
+
+    private static void randomizeSignals(Document network, int seed) {
+        var random = new Random(seed);
+        var logics = network.getElementsByTagName("tlLogic");
+        for (int i = 0; i < logics.getLength(); i++) {
+            var logic = (Element) logics.item(i);
+            if (!Set.of("static", "actuated", "delay_based").contains(logic.getAttribute("type"))) continue;
+            logic.setAttribute("type", "static");
+            var phases = logic.getElementsByTagName("phase");
+            double cycle = 0;
+            for (int j = 0; j < phases.getLength(); j++) {
+                var phase = (Element) phases.item(j);
+                String state = phase.getAttribute("state");
+                // Conserve les jaunes et les temps de dégagement du réseau.
+                if ((state.contains("G") || state.contains("g")) && !state.contains("y") && !state.contains("Y")) {
+                    phase.setAttribute("duration", Integer.toString(12 + random.nextInt(24)));
+                }
+                for (String attr : List.of("minDur", "maxDur", "earliestEnd", "latestEnd", "earlyTarget", "finalTarget")) {
+                    phase.removeAttribute(attr);
+                }
+                cycle += Double.parseDouble(phase.getAttribute("duration"));
+            }
+            logic.setAttribute("offset", Double.toString(random.nextDouble() * cycle));
         }
     }
 
