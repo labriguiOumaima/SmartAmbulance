@@ -1,52 +1,30 @@
 package ma.pfa.ambulance.service;
 
-import java.nio.file.Path;
+import java.io.IOException;
 import ma.pfa.ambulance.dto.Point;
-import org.eclipse.sumo.libtraci.Simulation;
-import org.eclipse.sumo.libtraci.StringVector;
-import org.eclipse.sumo.libtraci.Vehicle;
+import ma.pfa.ambulance.simulation.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class SumoService {
-
-    private static final String AMBULANCE_ID = "AMBULANCE";
-    private static final Path SCENARIO = Path.of(
-            "E:/pfa_project/simulation/scenarios/04_accident_simple/04_accident_simple.sumocfg"
-    );
+    private final SumoConfiguration config;
+    public SumoService(SumoConfiguration config) { this.config = config; }
 
     public synchronized PositionAmbulance lirePremierePosition() {
-        Simulation.preloadLibraries();
-        Simulation.start(new StringVector(new String[]{
-                "sumo", "-c", SCENARIO.toString(), "--no-step-log", "true"
-        }));
-
-        try {
-            while (Simulation.getTime() < 300 && Simulation.getMinExpectedNumber() > 0) {
-                Simulation.step();
-
-                if (Vehicle.getIDList().contains(AMBULANCE_ID)) {
-                    var position = Vehicle.getPosition(AMBULANCE_ID);
-                    var gps = Simulation.convertGeo(position.getX(), position.getY(), false);
-
-                    return new PositionAmbulance(
-                            AMBULANCE_ID,
-                            Simulation.getTime(),
-                            new Point(gps.getY(), gps.getX())
-                    );
-                }
+        try (var session = SumoSession.open(config, false)) {
+            var client = session.client();
+            for (int second = 1; second <= 300; second++) {
+                client.step(second);
+                if (client.vehicles().contains("AMBULANCE"))
+                    return new PositionAmbulance("AMBULANCE", second, client.position("AMBULANCE"));
             }
-
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "L’ambulance n’est pas apparue avant 300 s de simulation."
-            );
-        } finally {
-            Simulation.close();
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "L'ambulance n'est pas apparue avant 300 s.");
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Échange avec SUMO impossible : " + e.getMessage(), e);
         }
     }
-
     public record PositionAmbulance(String id, double tempsSimulation, Point position) {}
 }

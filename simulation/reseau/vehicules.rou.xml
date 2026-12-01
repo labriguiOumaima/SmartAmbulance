@@ -1,0 +1,30 @@
+<?xml version='1.0' encoding='utf-8'?>
+<routes>
+  <vType id="ambulance" vClass="emergency" guiShape="emergency" color="255,255,255" length="6.5" width="2.4" height="2.8" accel="3.5" decel="6.0" maxSpeed="30" speedFactor="1.0" sigma="0.0" minGap="1.5" lcStrategic="3" lcSpeedGain="2">
+    </vType>
+  <vType id="voiture" vClass="passenger" guiShape="passenger" color="90,110,160" length="4.5" accel="2.6" decel="4.5" sigma="0.5" />
+  <vType id="voiture_grise" vClass="passenger" guiShape="passenger" color="150,150,150" length="4.3" accel="2.6" decel="4.5" sigma="0.5" />
+  <vType id="voiture_blanche" vClass="passenger" guiShape="passenger/hatchback" color="235,235,235" length="4.0" accel="2.8" decel="4.5" sigma="0.5" />
+  <vType id="petit_taxi" vClass="taxi" guiShape="taxi" color="200,30,30" length="4.2" accel="2.8" decel="4.5" sigma="0.6" />
+  <vType id="bus" vClass="bus" guiShape="bus" color="30,140,70" length="12" width="2.5" accel="1.2" decel="4.0" maxSpeed="16" sigma="0.4" />
+  <vType id="camion" vClass="truck" guiShape="truck" color="120,90,60" length="8" width="2.5" accel="1.3" decel="4.0" maxSpeed="15" sigma="0.4" />
+  <vType id="moto" vClass="motorcycle" guiShape="motorcycle" color="20,20,20" length="2.2" width="0.9" accel="3.5" decel="5" sigma="0.7" />
+  <vTypeDistribution id="mix">
+    <vType id="m_voiture" vClass="passenger" guiShape="passenger" color="90,110,160" length="4.5" accel="2.6" decel="4.5" sigma="0.5" probability="0.30" />
+    <vType id="m_grise" vClass="passenger" guiShape="passenger" color="150,150,150" length="4.3" accel="2.6" decel="4.5" sigma="0.5" probability="0.20" />
+    <vType id="m_blanche" vClass="passenger" guiShape="passenger/hatchback" color="235,235,235" length="4.0" accel="2.8" decel="4.5" sigma="0.5" probability="0.15" />
+    <vType id="m_taxi" vClass="taxi" guiShape="taxi" color="200,30,30" length="4.2" accel="2.8" decel="4.5" sigma="0.6" probability="0.20" />
+    <vType id="m_bus" vClass="bus" guiShape="bus" color="30,140,70" length="12" width="2.5" accel="1.2" decel="4.0" maxSpeed="16" sigma="0.4" probability="0.04" />
+    <vType id="m_camion" vClass="truck" guiShape="truck" color="120,90,60" length="8" width="2.5" accel="1.3" decel="4.0" maxSpeed="15" sigma="0.4" probability="0.04" />
+    <vType id="m_moto" vClass="motorcycle" guiShape="motorcycle" color="20,20,20" length="2.2" width="0.9" accel="3.5" decel="5" sigma="0.7" probability="0.07" />
+  </vTypeDistribution>
+  <vType id="vehicule_accidente" vClass="passenger" guiShape="passenger" color="255,60,60" length="4.5" />
+  <vType id="vehicule_accidente2" vClass="passenger" guiShape="passenger/hatchback" color="255,150,0" length="4.0" />
+  <vType id="camion_accidente" vClass="truck" guiShape="truck" color="200,0,0" length="9" width="2.5" />
+  <vType id="bus_accidente" vClass="bus" guiShape="bus" color="200,0,0" length="12" width="2.5" />
+  <vType id="police" vClass="authority" guiShape="police" color="0,60,255" length="4.8" />
+  <vType id="engin_chantier" vClass="truck" guiShape="truck" color="255,170,0" length="7" width="2.5" />
+  <vType id="vehicule_panne" vClass="truck" guiShape="delivery" color="255,235,0" length="7" width="2.4" />
+  <vType id="depanneuse" vClass="truck" guiShape="truck" color="255,255,255" length="7" width="2.5" />
+  <vType id="pieton" vClass="pedestrian" guiShape="pedestrian" color="220,0,150" width="0.6" length="0.6" speedFactor="1.0" />
+</routes>

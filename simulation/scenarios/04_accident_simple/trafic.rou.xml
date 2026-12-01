@@ -1,0 +1,90 @@
+<?xml version='1.0' encoding='utf-8'?>
+<routes>
+  <flow id="trafic_0" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-730188793 -30341758#7 -30341758#6 -30341758#4 -30341758#3 -30341758#2 -30341758#1 -30341758#0 -1371167862#1 -1371167862#0" />
+  </flow>
+  <flow id="trafic_1" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="29893132#3 -29893132#3 -30341799#3 -30341799#2 -30341799#1 -215666792#3 -215666792#1 -215666792#0 215666792#0" />
+  </flow>
+  <flow id="trafic_2" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="215664237#0 215664234#1 215664234#2 -30341758#4 -30341758#3 29893132#5 29893132#6 29893132#7 500143261#1 -1240045627 1240045627" />
+  </flow>
+  <flow id="trafic_3" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-578849577#1 30341799#0 30341799#2 30341799#3 29893132#3 29893132#4 29893132#5 8013563#3 8013563#4 8013563#5 -8013565 30341736 215664236#0 215664236#1 8013564#1 8013564#2" />
+  </flow>
+  <flow id="trafic_4" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-1452998687 -1326206790#1 -1326206790#0 1340602107 29893132#0 29893132#1 29893132#3 29893132#4 29893132#5 29893132#6 29893132#7 9554725#4 9554725#5 234617487#1 -4406581#1 -4406581#0" />
+  </flow>
+  <flow id="trafic_5" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="578843461#2 -578843461#2 -578843461#1 -1371159828#1 -1371159829 -1371159830 30341743#0 30341743#1 8013564#2 8013564#3 8013564#4 -30341758#6 -30341758#4 30342435#0 30342435#1 215664237#4 -29893132#3 -30341799#3 -30341799#2 -30341799#1 -1371167863#1" />
+  </flow>
+  <flow id="trafic_6" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="8013564#2 8013564#3 -578852988 215664239#1 -8013565 30341736 30341724 30341702#1 234617487#1 4406581#2 4406581#3 4406581#4 4406581#5 420659181#0" />
+  </flow>
+  <flow id="trafic_7" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="215664235 215664234#0 215664234#1 215664234#2 -30341758#4 -30341758#3 29893132#5 29893132#6 29893132#7 500143261#1 500143261#2 500143261#3 420918581 420918561#0 420918561#1 1106620641#0 1106620641#1 1106620641#2 1106620641#3 1106620641#4 1106620641#5 1318066359#0 1318066359#1 1318066359#2 1111170241#0 1111170241#1 1111170241#2 1443979365 422708233" />
+  </flow>
+  <flow id="trafic_8" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-1371159826 -1371159827 -1371159828#1 -1371159829 -1371159830 -1371159831 -421566989#1 -1371159837#0 1371159837#0" />
+  </flow>
+  <flow id="trafic_9" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="29893132#5 8013563#3 8013563#4 -744782910 30341702#0 30341702#1 9554725#6 9554725#7 421566989#1 1371159831 1371159830" />
+  </flow>
+  <flow id="trafic_10" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="215664234#1 215664234#2 -30341758#4 -30341758#3 -30341758#2 -30341758#1 -30341758#0 -1371167862#1 -1371167862#0 30341797" />
+  </flow>
+  <flow id="trafic_11" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-578849577#1 578849577#0 578849577#2 1371167862#0 1371167862#1 1371167861 1371167860 420918561#0 420918561#1 420918561#2 420918561#3 114311910#0 9554725#0 9554725#1 9554725#4 9554725#5 234617487#1 -4406581#1 -4406581#0" />
+  </flow>
+  <flow id="trafic_12" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="30342441 30341786#2 30341786#3 30341799#3 29893132#3 29893132#4 29893132#5 8013563#3 30342417" />
+  </flow>
+  <flow id="trafic_13" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="288132165#0 288132165#1 9554725#5 9554725#6 421567007#1 421567007#2 421567007#3 421567007#4 -29893132#7 -29893132#6 -29893132#5 -29893132#4 -29893132#3 -29893132#1 -29893132#0" />
+  </flow>
+  <flow id="trafic_14" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-97558829 745383122 -4406581#0 30342470 421567007#1 421567007#2 421567007#3 421567007#4 -29893132#7 -29893132#6 -29893132#5 -29893132#4 -29893132#3 -29893132#1 -29893132#0 852390144 1340602107 34882125#0 34882118#2" />
+  </flow>
+  <flow id="trafic_15" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-30341799#2 30341799#2 30341799#3 29893132#3 29893132#4 30341758#3 30341758#4 30341758#6 8013564#5 8013564#6 8013564#7" />
+  </flow>
+  <flow id="trafic_16" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="30341736 30341724 30341702#1 421567007#3 421567007#4 500143261#1 500143261#2 500143261#3 420918581 420918561#0 420918561#1 420918561#2 420918561#3 30343423#0" />
+  </flow>
+  <flow id="trafic_17" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-30341758#6 -30341758#4 30342435#0 30342435#1 215664237#4 -29893132#3 -29893132#1" />
+  </flow>
+  <flow id="trafic_18" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="215664237#2 215664237#3 215664237#4 29893132#4 29893132#5 8013563#3 8013563#4 8013563#5 -8013565 30341736 30341724" />
+  </flow>
+  <flow id="trafic_19" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-30341799#2 30341799#2 30341799#3 29893132#3 29893132#4 30341758#3 30341758#4 215664239#0 215664239#1" />
+  </flow>
+  <flow id="trafic_20" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="29893132#5 29893132#6 29893132#7 9554725#4 9554725#5 234617487#1 4406581#2 4406581#3 4406581#4 4406581#5" />
+  </flow>
+  <flow id="trafic_21" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="30343423#2 30343423#3 30343423#4 30343423#5 30343423#6 551706611#0 551706611#1 420918539#0 420918539#1 420918539#2 420659199#0 420659199#1 420659199#2 420659199#3 500143261#1 500143261#2 500143261#3 420918581 -1371167860 -1371167861 -1371167862#1 -1371167862#0 -578849577#2 -578849577#1 578849577#0 578849577#2 1371167862#0 1371167862#1 1371167861" />
+  </flow>
+  <flow id="trafic_22" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="30343443#2 420659199#3 -29893132#7 -29893132#6 -29893132#5 30341758#3 30342435#0" />
+  </flow>
+  <flow id="trafic_23" type="mix" begin="0" end="900" vehsPerHour="70" departLane="best" departSpeed="max">
+    <route edges="-30341758#7 -30341758#6 215664239#0 215664239#1 -8013565 30341736 30341724 30341702#1 234617487#1 4406581#2 4406581#3 4406581#4 4406581#5 420659181#0 420659181#1 551706611#0 551706611#1 1393858456#0 1393858456#1" />
+  </flow>
+  <flow id="axe_ambulance" type="mix" begin="0" end="900" vehsPerHour="100" departLane="best">
+    <route edges="-578843461#2 -578843461#1 -1371159828#1 -1371159829 -1371159830 -1371159831 -421566989#1 421567007#0 421567007#1 421567007#2 421567007#3 421567007#4 500143261#1 500143261#2 500143261#3 420918581 420918561#0 420918561#1 1106620641#0 1106620641#1 1106620641#2 1106620641#3 1106620641#4 1106620641#5 590294822 1443979371 1055764967#0 588802766#0 588802766#1" />
+  </flow>
+  <vehicle id="accident_A" type="vehicule_accidente" depart="1" departLane="1" departPos="70" departSpeed="0">
+    <route edges="-421566989#1" />
+    <stop lane="-421566989#1_1" endPos="71" duration="600" parking="false" />
+  </vehicle>
+  <vehicle id="accident_B" type="vehicule_accidente2" depart="2" departLane="2" departPos="57" departSpeed="0">
+    <route edges="-421566989#1" />
+    <stop lane="-421566989#1_2" endPos="58" duration="600" parking="false" />
+  </vehicle>
+  <vehicle id="AMBULANCE" type="ambulance" depart="120" departLane="best" departSpeed="max">
+    <route edges="-578843461#2 -578843461#1 -1371159828#1 -1371159829 -1371159830 -1371159831 -421566989#1 421567007#0 421567007#1 421567007#2 421567007#3 421567007#4 500143261#1 500143261#2 500143261#3 420918581 420918561#0 420918561#1 1106620641#0 1106620641#1 1106620641#2 1106620641#3 1106620641#4 1106620641#5 590294822 1443979371 1055764967#0 588802766#0 588802766#1" />
+    <stop busStop="destination_soins" duration="20" />
+  </vehicle>
+</routes>

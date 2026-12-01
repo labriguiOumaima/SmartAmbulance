@@ -1,7 +1,7 @@
 package ma.pfa.ambulance.controller;
 
 import java.io.IOException;
-import java.nio.file.Path;
+import ma.pfa.ambulance.simulation.SumoConfiguration;
 import java.util.List;
 
 import ma.pfa.ambulance.service.ReseauSumoService;
@@ -14,14 +14,16 @@ import org.springframework.web.server.ResponseStatusException;
 public class DetourController {
 
     private final ReseauSumoService reseauSumoService;
+    private final SumoConfiguration config;
 
-    public DetourController(ReseauSumoService reseauSumoService) {
+    public DetourController(ReseauSumoService reseauSumoService, SumoConfiguration config) {
+        this.config = config;
         this.reseauSumoService = reseauSumoService;
     }
 
     @GetMapping("/api/simulation/accident/detour")
     public Detour lireDetour() {
-        var fichier = Path.of("E:/pfa_project/simulation/reseau/casa.net.xml");
+        var fichier = config.network();
         String depart = "-578843461#2";
         String arrivee = "588802766#1";
         String bloque = "-421566989#1";

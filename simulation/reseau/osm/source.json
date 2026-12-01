@@ -1,0 +1,20 @@
+{
+  "provider": "OpenStreetMap Standard",
+  "url_template": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  "zoom": 16,
+  "tiles": 20,
+  "sumo_bounds": [
+    700,
+    1300,
+    2600,
+    2930
+  ],
+  "projection": {
+    "netOffset": "-625845.88,-3715264.71",
+    "convBoundary": "0.00,0.00,5459.90,2938.83",
+    "origBoundary": "-7.643825,33.569450,-7.584878,33.595861",
+    "projParameter": "+proj=utm +zone=29 +ellps=WGS84 +datum=WGS84 +units=m +no_defs"
+  },
+  "attribution": "\u00a9 OpenStreetMap contributors",
+  "copyright": "https://www.openstreetmap.org/copyright"
+}

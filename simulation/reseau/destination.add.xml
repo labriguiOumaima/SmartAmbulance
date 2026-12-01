@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<additional>
+  <busStop id="destination_soins" lane="588802766#1_1" startPos="5" endPos="20" friendlyPos="true" name="Point de soins FICTIF - demonstration" />
+  <poi id="ARRIVEE_SOINS_FICTIVE" color="red" x="1989.17" y="1830.82" type="destination" />
+  <poi id="DEPART_AMBULANCE" color="blue" x="994.855" y="2639.45" />
+</additional>
