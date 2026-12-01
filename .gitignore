@@ -1,0 +1,13 @@
+**/node_modules/
+**/target/
+**/dist/
+**/.idea/
+**/*.iml
+**/.env
+**/.env.*
+!**/.env.example
+simulation/resultats_backend/
+simulation/**/resultats/
+demarrage/
+**/resultat-*.json
+*.log

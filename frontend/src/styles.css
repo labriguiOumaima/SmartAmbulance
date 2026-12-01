@@ -1,0 +1,78 @@
+:root{--navy:#12293d;--teal:#0a6e6b;--bg:#f1f5f8;--line:#e3e9ee;--muted:#6b7a88}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,sans-serif;background:var(--bg);color:#12293d}
+h1{font-size:26px;margin:0 0 4px}.muted{color:var(--muted);font-size:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.shell{display:flex;min-height:100vh}.side{width:230px;background:var(--navy);color:#fff;padding:20px 14px;display:flex;flex-direction:column}
+.brand{font-weight:700;font-size:18px;margin-bottom:24px}.side nav{flex:1;display:flex;flex-direction:column;gap:6px}
+.side nav a{color:#c9d6e2;text-decoration:none;padding:10px 12px;border-radius:8px;font-size:14px}
+.side nav a.active{background:#2a5360;color:#fff;font-weight:600}.me{font-size:13px;color:#c9d6e2;border-top:1px solid #2b4358;padding-top:12px}
+.main{flex:1;display:flex;flex-direction:column}.top{background:#fff;border-bottom:1px solid var(--line);padding:14px 24px;display:flex;justify-content:space-between;font-weight:600;font-size:14px}
+.content{padding:24px;max-width:1100px;width:100%}
+.link{background:none;border:0;color:var(--teal);font-weight:600;cursor:pointer;font-size:13px}
+.btn{background:var(--teal);color:#fff;border:0;border-radius:8px;padding:11px 16px;font-weight:600;cursor:pointer;width:100%;margin-top:12px}
+.btn.small{width:auto;margin:0}.btn:disabled{opacity:.6}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;margin:4px 0 8px;background:#fff}
+label{font-size:12px;font-weight:600}.error{color:#b42323;font-size:13px}.ok-text{color:var(--teal);font-weight:600}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.form{max-width:420px;margin:16px 0}hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+table{width:100%;background:#fff;border-collapse:collapse;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:16px}
+th{background:#e9eff4;text-align:left;font-size:12px;color:var(--muted)}th,td{padding:12px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700}
+.pill.ok{background:#dff3ee;color:#0a6e6b}.pill.danger{background:#fde4e4;color:#b42323}.pill.warn{background:#fdecd0;color:#8a5a00}.pill.off{background:#e9eff4;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 280px;gap:16px;margin-top:16px}.mapbox{height:430px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.big{font-size:34px;font-weight:800}.legend{display:flex;gap:18px;margin-top:10px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.demo{margin-top:12px;font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 12px;cursor:pointer}.chip.on{background:var(--navy);color:#fff}
+
+/* ---------- Page de connexion ---------- */
+.login{display:flex;min-height:100vh}
+.login-left{flex:1;color:#fff;padding:40px 48px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;
+  background:radial-gradient(circle at 20% 10%,#1d4a63 0%,transparent 55%),linear-gradient(160deg,#12293d 0%,#0c1c2b 100%)}
+.brand-row{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.logo{width:32px;height:32px;border-radius:8px;background:var(--teal);display:grid;place-items:center}
+.hero h1{font-size:44px;line-height:1.1;margin:0 0 12px;max-width:380px}
+.hero p{color:#9fb3c4;margin:0;font-size:16px}
+
+/* scène animée (bas du panneau) */
+.scene{width:100%;max-width:480px;height:auto}
+.road{stroke:#fff;stroke-opacity:.07;stroke-width:10;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.route{stroke:#3ec9b0;stroke-width:4;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:100;animation:draw 6s linear infinite}
+@keyframes draw{to{stroke-dashoffset:0}}
+.ring{transform-box:fill-box;transform-origin:center;animation:ring 2.4s ease-out infinite}
+.ring.r2{animation-delay:1.2s}
+@keyframes ring{0%{transform:scale(.8);opacity:.7}100%{transform:scale(3);opacity:0}}
+.tl-r{animation:tlr 4s linear infinite}
+.tl-g{animation:tlg 4s linear infinite}
+@keyframes tlr{0%,49%{opacity:1}50%,100%{opacity:.15}}
+@keyframes tlg{0%,49%{opacity:.15}50%,100%{opacity:1}}
+.siren{animation:siren .6s steps(1) infinite}
+@keyframes siren{0%{fill:#ff4d4d}50%{fill:#4da3ff}}
+
+.login-right{flex:1;display:flex;align-items:center;justify-content:center;background:#fff}.login-box{width:340px}
+
+@media (prefers-reduced-motion:reduce){.login-left *{animation:none!important}}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.side{width:150px}.login-left{display:none}}
+
+/* ---------- Boutons d'actions (tableau des chauffeurs) ---------- */
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.act{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid transparent;
+  transition:background .15s,color .15s,border-color .15s,transform .15s,box-shadow .15s}
+.act svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.act:hover{transform:translateY(-1px);box-shadow:0 3px 8px rgba(18,41,61,.12)}
+.act:active{transform:none;box-shadow:none}
+.act.edit{background:#eaf3f3;color:var(--teal);border-color:#cfe5e3}
+.act.edit:hover{background:var(--teal);color:#fff;border-color:var(--teal)}
+.act.deactivate{background:#fff;color:#b42323;border-color:#f3c9c9}
+.act.deactivate:hover{background:#b42323;color:#fff;border-color:#b42323}
+.act.activate{background:#dff3ee;color:#0a6e6b;border-color:#bfe5db}
+.act.activate:hover{background:var(--teal);color:#fff;border-color:var(--teal)}
+
+/* ---------- Bouton Se déconnecter ---------- */
+.logout{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;background:#fff;color:#12293d;
+  border:1px solid var(--line);font-size:13px;font-weight:600;cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s,box-shadow .15s,transform .15s}
+.logout svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.logout:hover{background:#fdecec;color:#b42323;border-color:#f3c9c9;box-shadow:0 3px 8px rgba(180,35,35,.12)}
+.logout:hover svg{transform:translateX(3px)}
+.logout:active{transform:scale(.97);box-shadow:none}

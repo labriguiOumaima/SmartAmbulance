@@ -8,7 +8,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
+import ma.pfa.ambulance.simulation.SumoConfiguration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,12 +25,13 @@ public class TraciController {
     private static final String AMBULANCE_ID = "AMBULANCE";
     private static final String TRONCON_BLOQUE = "-421566989#1";
     private static final String TRONCON_SOINS = "588802766#1";
-    private static final Path RESEAU = Path.of("E:/pfa_project/simulation/reseau/casa.net.xml");
+    private final SumoConfiguration config;
     private static final byte[] SANS_PARAMETRE = new byte[0];
 
     private final ReseauSumoService reseauSumoService;
 
-    public TraciController(ReseauSumoService reseauSumoService) {
+    public TraciController(ReseauSumoService reseauSumoService, SumoConfiguration config) {
+        this.config = config;
         this.reseauSumoService = reseauSumoService;
     }
 
@@ -106,7 +107,7 @@ public class TraciController {
             DataOutputStream sortie, DataInputStream entree, String depart
     ) throws IOException {
         List<String> route = reseauSumoService
-                .calculerDetour(RESEAU, depart, TRONCON_SOINS, TRONCON_BLOQUE)
+                .calculerDetour(config.network(), depart, TRONCON_SOINS, TRONCON_BLOQUE)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.CONFLICT, "Aucun détour praticable."
                 ));
