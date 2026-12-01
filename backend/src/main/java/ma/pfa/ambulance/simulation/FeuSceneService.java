@@ -3,413 +3,205 @@ package ma.pfa.ambulance.simulation;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-
+import java.util.concurrent.ThreadLocalRandom;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
-
 import org.w3c.dom.Element;
-
 import ma.pfa.ambulance.dto.Point;
-import ma.pfa.ambulance.entity.InterventionEntity;
-import ma.pfa.ambulance.repository.InterventionRepository;
-import ma.pfa.ambulance.repository.UtilisateurRepository;
 import ma.pfa.ambulance.service.ReseauSumoService;
-
+import ma.pfa.ambulance.service.DestinationCatalogue;
+import ma.pfa.ambulance.service.MissionExecutionService;
+import ma.pfa.ambulance.service.MissionExecutionService.Started;
+import ma.pfa.ambulance.simulation.IncidentsAleatoires.Blocage;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+/** Suivi SUMO : trafic, feux, génération d'un incident et détection indépendante. */
 @Service
 public class FeuSceneService {
-
     private static final String AMBULANCE = "AMBULANCE";
-    private static final String DESTINATION = "588802766#1";
+    private static final String DESTINATION = DestinationCatalogue.TRONCON;
 
-    public record Vehicule(
-            String id,
-            Point position,
-            double vitesse
-    ) {}
-
-    public record Feu(
-            String id,
-            int index,
-            Point position,
-            String etat,
-            boolean prioritaire,
-            Double distance
-    ) {}
-
-    public record Scene(
-            String statut,
-            int tempsSimulation,
-            Double depart,
-            Double arriveeSoins,
-            boolean prioriteActivee,
-            Long interventionId,
-            List<Point> route,
-            Vehicule ambulance,
-            List<Vehicule> vehicules,
-            List<Feu> feux,
-            String erreur
-    ) {}
-
-    private record OwnedScene(String owner, Scene scene) {}
+    public record Vehicule(String id, Point position, double vitesse) {}
+    public record Feu(String id, int index, Point position, String etat, boolean prioritaire, Double distance) {}
+    public record Scene(String statut, int tempsSimulation, Double depart, Double arriveeSoins,
+                        boolean prioriteActivee, Long interventionId, List<Point> route,
+                        Vehicule ambulance, List<Vehicule> vehicules, List<Feu> feux, String erreur,
+                        boolean detourApplique, List<Blocage> blocages, List<Point> routeInitiale,
+                        String message, Integer graine) {}
+    private record OwnedScene(Started mission, Scene scene) {}
 
     private final SumoConfiguration config;
     private final ReseauSumoService routing;
-    private final InterventionRepository interventions;
-    private final UtilisateurRepository utilisateurs;
+    private final MissionExecutionService missions;
+    private final SimulationCoordinator coordinator;
+    private volatile OwnedScene current = new OwnedScene(null, new Etat(false, null).snapshot());
 
-    private final AtomicBoolean running = new AtomicBoolean();
-
-    private volatile OwnedScene current =
-            new OwnedScene("", empty());
-
-    public FeuSceneService(
-            SumoConfiguration config,
-            ReseauSumoService routing,
-            InterventionRepository interventions,
-            UtilisateurRepository utilisateurs
-    ) {
-        this.config = config;
-        this.routing = routing;
-        this.interventions = interventions;
-        this.utilisateurs = utilisateurs;
+    public FeuSceneService(SumoConfiguration config, ReseauSumoService routing,
+                           MissionExecutionService missions, SimulationCoordinator coordinator) {
+        this.config = config; this.routing = routing; this.missions = missions; this.coordinator = coordinator;
     }
 
     public Scene scene(Authentication authentication) {
         OwnedScene snapshot = current;
-
-        boolean admin = authentication.getAuthorities().stream()
-                .anyMatch(
-                        a -> "ROLE_ADMIN".equals(a.getAuthority())
-                );
-
-        if (admin || snapshot.owner().equals(
-                authentication.getName()
-        )) {
-            return snapshot.scene();
-        }
-
-        return empty();
+        return missions.visible(snapshot.mission(), authentication)
+                ? snapshot.scene() : new Etat(false, null).snapshot();
     }
 
-    public Scene run(
-            boolean priorite,
-            int delayMs,
-            Authentication authentication
-    ) {
-        if (delayMs < 0 || delayMs > 1000) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "delaiMs doit être entre 0 et 1000."
-            );
-        }
+    public Scene run(Long interventionId, boolean priorite, int delayMs, Authentication authentication) {
+        return run(interventionId, priorite, delayMs, authentication, null);
+    }
 
-        var utilisateur = utilisateurs
-                .findByEmail(authentication.getName())
-                .orElseThrow(
-                        () -> new ResponseStatusException(
-                                HttpStatus.UNAUTHORIZED,
-                                "Compte connecté introuvable."
-                        )
-                );
-
-        if (!running.compareAndSet(false, true)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Un essai feu rouge est déjà en cours."
-            );
-        }
-
-        String owner = utilisateur.getEmail();
+    public Scene run(Long interventionId, boolean priorite, int delayMs, Authentication authentication, Integer graine) {
+        if (delayMs < 0 || delayMs > 1000) throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "delaiMs doit être entre 0 et 1000.");
+        if (graine != null && graine < 0) throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "La graine doit être positive ou nulle.");
+        if (!coordinator.acquire()) throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "Une simulation est déjà en cours.");
+        Started mission = null;
         Path output = null;
-
+        var state = new Etat(priorite, interventionId);
+        state.graine = graine == null ? ThreadLocalRandom.current().nextInt(Integer.MAX_VALUE) : graine;
         try {
-            publish(owner, new Scene(
-                    "DEMARRAGE", 0, null, null,
-                    priorite, null, List.of(), null,
-                    List.of(), List.of(), null
-            ));
-
-            var prepared = FeuScenarioFactory.prepare(config);
+            mission = missions.start(interventionId, authentication);
+            state.statut = "DEMARRAGE";
+            state.message = "Préparation de la mission.";
+            publish(mission, state);
+            System.out.printf("SIMULATION | mission=%d | graine=%d%n", mission.id(), state.graine);
+            var prepared = FeuScenarioFactory.prepare(config, state.graine);
             var network = new NetworkScene(prepared.network());
-
-            Scene completed = null;
-
-            try (var session = SumoSession.open(
-                    config, false, prepared.scenario()
-            )) {
+            var generator = new IncidentsAleatoires.Generateur(prepared.network(), routing, state.graine);
+            var detector = new IncidentsAleatoires.Detecteur(prepared.network());
+            boolean arrived = false;
+            String road = null;
+            try (var session = SumoSession.open(config, false, prepared.scenario())) {
                 output = session.output();
-
                 TraciClient client = session.client();
-
-                var priority = new PrioriteFeux(
-                        client, prepared.network()
-                );
-
-                Double departed = null;
-                Double care = null;
-
-                List<Point> geometry = List.of();
-                List<Vehicule> traffic = List.of();
-                List<Feu> lights = List.of();
-
-                Vehicule ambulance = null;
-                String road = null;
-
+                var priority = new PrioriteFeux(client, prepared.network());
                 for (int second = 1; second <= 1200; second++) {
                     client.step(second);
-
-                    if (client.teleported().contains(AMBULANCE)) {
-                        throw new IOException(
-                                "Ambulance téléportée : essai non valide."
-                        );
-                    }
-
+                    state.temps = second;
+                    if (client.teleported().contains(AMBULANCE)) throw new IOException(
+                            "Ambulance téléportée : essai non valide.");
                     if (client.arrived().contains(AMBULANCE)) {
-                        if (ambulance == null
-                                || care == null
-                                || !DESTINATION.equals(road)) {
-
-                            throw new IOException(
-                                    "Arrivée sans arrêt confirmé aux soins."
-                            );
-                        }
-
-                        if (priorite) {
-                            priority.finish(second);
-                        }
-
-                        lights = network.lights(
-                                client, List.of()
-                        );
-
-                        ambulance = new Vehicule(
-                                AMBULANCE,
-                                ambulance.position(),
-                                0
-                        );
-
-                        completed = new Scene(
-                                "ARRIVEE", second, departed, care,
-                                priorite, null, geometry, ambulance,
-                                traffic, lights, null
-                        );
-
-                        publish(owner, completed);
+                        if (state.ambulance == null || state.soins == null || !DESTINATION.equals(road))
+                            throw new IOException("Arrivée sans arrêt confirmé aux soins.");
+                        if (priorite) priority.finish(second);
+                        state.feux = network.lights(client, List.of());
+                        state.ambulance = new Vehicule(AMBULANCE, state.ambulance.position(), 0);
+                        arrived = true;
                         break;
                     }
-
                     var ids = client.vehicles();
-
                     if (!ids.contains(AMBULANCE)) {
-                        if (departed != null) {
-                            throw new IOException(
-                                    "Ambulance disparue sans arrivée."
-                            );
-                        }
-
-                        if (second % 10 == 0) {
-                            publish(owner, new Scene(
-                                    "ATTENTE_DEPART", second,
-                                    null, null, priorite, null,
-                                    List.of(), null,
-                                    List.of(), List.of(), null
-                            ));
-                        }
-
+                        if (state.depart != null) throw new IOException("Ambulance disparue sans arrivée.");
+                        state.statut = "ATTENTE_DEPART";
+                        if (second % 10 == 0) publish(mission, state);
                         continue;
                     }
-
                     road = client.road(AMBULANCE);
-
-                    if (departed == null) {
-                        departed = (double) second;
-
-                        // Aucun tronçon bloqué dans ce scénario.
-                        var route = routing.calculerDetour(
-                                prepared.network(),
-                                road,
-                                DESTINATION,
-                                ""
-                        ).orElseThrow(
-                                () -> new IOException(
-                                        "Aucun trajet A* disponible."
-                                )
-                        );
-
+                    if (state.depart == null) {
+                        state.depart = (double) second;
+                        var route = routing.calculerDetour(prepared.network(), road, DESTINATION, "")
+                                .orElseThrow(() -> new IOException("Aucun trajet A* disponible."));
                         client.setRoute(AMBULANCE, route);
-                        geometry = network.geometry(client, route);
+                        state.route = network.geometry(client, route);
+                        state.routeInitiale = state.route;
+                        state.message = "L'ambulance suit le trajet calculé. Surveillance du trafic active.";
                     }
-
-                    if (priorite) {
-                        priority.update(AMBULANCE, second);
-                    }
-
-                    ambulance = new Vehicule(
-                            AMBULANCE,
-                            client.position(AMBULANCE),
-                            client.speed(AMBULANCE)
-                    );
-
-                    if (care == null
-                            && DESTINATION.equals(road)
-                            && client.atCareStop(AMBULANCE)) {
-
-                        care = (double) second;
-                    }
-
-                    var vehicles = new ArrayList<Vehicule>();
-
-                    for (String id : ids) {
-                        if (!AMBULANCE.equals(id)) {
-                            vehicles.add(new Vehicule(
-                                    id,
-                                    client.position(id),
-                                    client.speed(id)
-                            ));
+                    // Le générateur agit dans SUMO, sans fournir sa cible au détecteur.
+                    generator.update(client, second, state.depart, DESTINATION);
+                    Optional<Blocage> detected = detector.update(client, ids, second);
+                    if (detected.isPresent()) {
+                        Blocage blockage = detected.get();
+                        state.blocages = List.of(blockage);
+                        if (!state.detour && !road.startsWith(":")) {
+                            var route = client.route(AMBULANCE);
+                            int index = client.routeIndex(AMBULANCE);
+                            if (index >= 0 && route.subList(index, route.size()).contains(blockage.troncon())) {
+                                var detour = routing.calculerDetour(prepared.network(), road, DESTINATION, blockage.troncon())
+                                        .orElseThrow(() -> new IOException("Blocage détecté mais aucun détour praticable."));
+                                client.setRoute(AMBULANCE, detour);
+                                state.route = network.geometry(client, detour);
+                                state.detour = true;
+                                state.message = "Blocage détecté sur le trajet. Un nouvel itinéraire a été calculé automatiquement.";
+                                System.out.printf("REACTION | t=%d | DETOUR_APPLIQUE | troncon_evite=%s%n", second, blockage.troncon());
+                            }
                         }
                     }
-
-                    traffic = List.copyOf(vehicles);
-
-                    lights = network.lights(
-                            client,
-                            client.nextLights(AMBULANCE)
-                    );
-
-                    publish(owner, new Scene(
-                            care == null
-                                    ? "EN_ROUTE"
-                                    : "AU_POINT_DE_SOINS",
-                            second, departed, care, priorite,
-                            null, geometry, ambulance,
-                            traffic, lights, null
-                    ));
-
-                    if (delayMs > 0) {
-                        Thread.sleep(delayMs);
-                    }
+                    if (priorite) priority.update(AMBULANCE, second);
+                    state.ambulance = new Vehicule(AMBULANCE, client.position(AMBULANCE), client.speed(AMBULANCE));
+                    if (state.soins == null && DESTINATION.equals(road) && client.atCareStop(AMBULANCE))
+                        state.soins = (double) second;
+                    var traffic = new ArrayList<Vehicule>();
+                    for (String id : ids) if (!AMBULANCE.equals(id))
+                        traffic.add(new Vehicule(id, client.position(id), client.speed(id)));
+                    state.vehicules = List.copyOf(traffic);
+                    state.feux = network.lights(client, client.nextLights(AMBULANCE));
+                    state.statut = state.soins == null ? "EN_ROUTE" : "AU_POINT_DE_SOINS";
+                    publish(mission, state);
+                    if (delayMs > 0) Thread.sleep(delayMs);
                 }
-
-                if (completed == null) {
-                    throw new IOException(
-                            "L'ambulance n'est pas arrivée avant 1200 s."
-                    );
-                }
+                if (!arrived) throw new IOException("L'ambulance n'est pas arrivée avant 1200 s.");
             }
-
-            Point position = completed.ambulance().position();
-
-            var intervention = new InterventionEntity(
-                    "ARRIVEE",
-                    false,
-                    completed.tempsSimulation(),
-                    position.lat(),
-                    position.lng()
-            );
-
-            intervention.setUtilisateur(utilisateur);
-
-            var saved = interventions.save(intervention);
-
-            Scene result = copy(
-                    completed,
-                    "ARRIVEE",
-                    saved.getId(),
-                    null
-            );
-
-            publish(owner, result);
-
-            System.out.printf(
-                    "BDD | Essai feu rouge enregistré"
-                    + " | id=%d | priorite=%s%n",
-                    saved.getId(),
-                    priorite
-            );
-
-            return result;
-
+            missions.finish(mission, state.detour, state.temps, state.ambulance.position());
+            state.statut = "ARRIVEE";
+            state.message = state.detour ? "Mission terminée après détection d'un blocage et recalcul du trajet."
+                    : "Mission terminée. Aucun détour n'a été nécessaire.";
+            publish(mission, state);
+            return state.snapshot();
         } catch (IOException | InterruptedException e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-
-            String message = e.getMessage()
-                    + (output == null
-                    ? ""
-                    : " — détails : " + output.resolve("sumo.log"));
-
-            publish(owner, copy(
-                    current.scene(),
-                    "ERREUR",
-                    null,
-                    message
-            ));
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY, message, e
-            );
-
-        } catch (DataAccessException e) {
-            String message =
-                    "Trajet terminé, mais enregistrement PostgreSQL échoué.";
-
-            publish(owner, copy(
-                    current.scene(),
-                    "ARRIVEE",
-                    null,
-                    message
-            ));
-
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    message,
-                    e
-            );
-
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            String message = e.getMessage() + (output == null ? "" : " — détails : " + output.resolve("sumo.log"));
+            fail(mission, state, message, e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, message, e);
+        } catch (RuntimeException e) {
+            if (mission != null) fail(mission, state, e instanceof DataAccessException
+                    ? "Enregistrement PostgreSQL impossible. Vérifiez cette mission avant de la relancer."
+                    : "Simulation interrompue : " + e.getMessage(), e);
+            throw e;
         } finally {
-            running.set(false);
+            coordinator.release();
         }
     }
 
-    private void publish(String owner, Scene scene) {
-        current = new OwnedScene(owner, scene);
+    private void fail(Started mission, Etat state, String message, Exception original) {
+        if (mission == null) return;
+        state.statut = "ERREUR";
+        state.erreur = message;
+        publish(mission, state);
+        try {
+            missions.fail(mission, state.detour, state.temps,
+                    state.ambulance == null ? null : state.ambulance.position(), message);
+        } catch (RuntimeException failure) { original.addSuppressed(failure); }
     }
 
-    private static Scene empty() {
-        return new Scene(
-                "INACTIVE", 0, null, null, false,
-                null, List.of(), null,
-                List.of(), List.of(), null
-        );
-    }
+    private void publish(Started mission, Etat state) { current = new OwnedScene(mission, state.snapshot()); }
 
-    private static Scene copy(
-            Scene source,
-            String statut,
-            Long interventionId,
-            String erreur
-    ) {
-        return new Scene(
-                statut,
-                source.tempsSimulation(),
-                source.depart(),
-                source.arriveeSoins(),
-                source.prioriteActivee(),
-                interventionId,
-                source.route(),
-                source.ambulance(),
-                source.vehicules(),
-                source.feux(),
-                erreur
-        );
+    private static final class Etat {
+        final boolean priorite;
+        final Long id;
+        String statut = "INACTIVE";
+        int temps;
+        Double depart, soins;
+        boolean detour;
+        List<Point> route = List.of(), routeInitiale = List.of();
+        List<Vehicule> vehicules = List.of();
+        List<Feu> feux = List.of();
+        List<Blocage> blocages = List.of();
+        Vehicule ambulance;
+        String erreur;
+        String message = "Sélectionne une mission attribuée pour commencer.";
+        Integer graine;
+        Etat(boolean priorite, Long id) { this.priorite = priorite; this.id = id; }
+        Scene snapshot() {
+            return new Scene(statut, temps, depart, soins, priorite, id, route, ambulance,
+                    vehicules, feux, erreur, detour, blocages, routeInitiale, message, graine);
+        }
     }
 
     private static final class NetworkScene {

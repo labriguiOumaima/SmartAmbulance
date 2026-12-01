@@ -24,18 +24,22 @@ public class FeuSceneController {
 
     @PostMapping("/executer")
     public FeuSceneService.Scene executer(
+            @RequestParam Long interventionId,
             @RequestParam(defaultValue = "true")
             boolean priorite,
 
             @RequestParam(defaultValue = "500")
             int delaiMs,
 
+            @RequestParam(required = false) Integer graine,
             Authentication authentication
     ) {
         return service.run(
+                interventionId,
                 priorite,
                 delaiMs,
-                authentication
+                authentication,
+                graine
         );
     }
 }

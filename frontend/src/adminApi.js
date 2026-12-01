@@ -133,7 +133,7 @@ export function saveIntervention(mission) {
     {
       method: mission.id ? 'PUT' : 'POST',
       body: {
-        destination: mission.destination.trim(),
+        destinationCode: mission.destinationCode,
         description: mission.description || '',
       },
     }

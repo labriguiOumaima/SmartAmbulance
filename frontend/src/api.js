@@ -405,3 +405,5 @@ export async function assignIntervention(
 
   return null
 }
+// Modification du compte connecté, avec session et jeton CSRF.
+export const updateMyAccount = (body) => http('/auth/me', { method: 'PATCH', body })

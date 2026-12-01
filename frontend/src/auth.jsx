@@ -102,6 +102,7 @@ export function AuthProvider({ children }) {
         authError,
         signIn,
         signOut,
+        clearAccount: () => { revision.current += 1; setUser(null); setAuthError(null) },
       }}
     >
       {authError && <p role="alert">{authError}</p>}

@@ -1,0 +1,5 @@
+import{createContext,useContext,useState}from'react'
+const KEY='smartambulance.preferences.v1',DEFAULTS={pageSize:10,sort:'desc',vehicles:true,lights:true,originalRoute:true},Ctx=createContext(null)
+function read(){try{const p=JSON.parse(localStorage.getItem(KEY)||'{}');return{pageSize:[10,20,50].includes(p.pageSize)?p.pageSize:10,sort:p.sort==='asc'?'asc':'desc',vehicles:p.vehicles!==false,lights:p.lights!==false,originalRoute:p.originalRoute!==false}}catch{return{...DEFAULTS}}}
+export function PreferencesProvider({children}){const[preferences,setPreferences]=useState(read),[storageError,setStorageError]=useState('');function save(p){setPreferences(p);try{localStorage.setItem(KEY,JSON.stringify(p));setStorageError('')}catch{setStorageError('Préférences appliquées, mais leur enregistrement est bloqué par le navigateur.')}}return <Ctx.Provider value={{preferences,storageError,update:p=>save({...preferences,...p}),reset:()=>save({...DEFAULTS})}}>{children}</Ctx.Provider>}
+export const usePreferences=()=>useContext(Ctx)

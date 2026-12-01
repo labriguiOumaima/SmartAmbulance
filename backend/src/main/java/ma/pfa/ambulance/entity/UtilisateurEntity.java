@@ -82,6 +82,10 @@ public class UtilisateurEntity {
         this.email = email.strip().toLowerCase(Locale.ROOT);
     }
 
+    public void setMotDePasseHash(String hash) {
+        this.motDePasseHash = hash;
+    }
+
     public void setActif(boolean actif) {
         this.actif = actif;
     }

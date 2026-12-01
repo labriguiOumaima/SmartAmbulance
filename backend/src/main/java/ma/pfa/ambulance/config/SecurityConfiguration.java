@@ -122,6 +122,9 @@ public class SecurityConfiguration {
                                 "/api/admin/**"
                         ).hasRole("ADMIN")
 
+                        .requestMatchers("/api/simulation/traci/**", "/api/simulation/accident/premiere-position").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/simulation/accident/executer", "/api/simulation/feu/executer").hasRole("CHAUFFEUR")
+                        .requestMatchers("/api/chauffeur/**").hasRole("CHAUFFEUR")
                         .anyRequest().authenticated()
                 )
 

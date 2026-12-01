@@ -1,6 +1,9 @@
 package ma.pfa.ambulance;
 
-import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import ma.pfa.ambulance.service.DestinationCatalogue;
 
 import ma.pfa.ambulance.entity.InterventionEntity;
 import ma.pfa.ambulance.entity.UtilisateurEntity;
@@ -12,21 +15,35 @@ import ma.pfa.ambulance.simulation.*;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
-import org.mockito.ArgumentCaptor;
 
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 @EnabledIfEnvironmentVariable(
         named = "SUMO_BINARY",
         matches = ".+"
 )
+@SpringBootTest
+@ActiveProfiles("test")
 class AccidentSimulationIntegrationTest {
+    @Autowired AccidentSimulationService service;
+    @Autowired FeuSceneService feu;
+    @Autowired InterventionRepository interventions;
+    @Autowired UtilisateurRepository utilisateurs;
+
+    private InterventionEntity mission(UtilisateurEntity user) {
+        var mission = new InterventionEntity("AFFECTEE", false, 0, null, null);
+        mission.setUtilisateur(user);
+        mission.setDestinationNom(DestinationCatalogue.NOM);
+        mission.setDestinationCode(DestinationCatalogue.CODE);
+        return interventions.saveAndFlush(mission);
+    }
 
     @AfterEach
     void nettoyerAuthentification() {
@@ -56,29 +73,16 @@ class AccidentSimulationIntegrationTest {
 
         SecurityContextHolder.setContext(context);
 
-        var interventions = mock(InterventionRepository.class);
-        var utilisateurs = mock(UtilisateurRepository.class);
-
-        when(utilisateurs.findByEmail(email))
-                .thenReturn(Optional.of(utilisateur));
-
-        when(interventions.save(any(InterventionEntity.class)))
-                .thenAnswer(call -> call.getArgument(0));
-
-        var config = new SumoConfiguration(
-                System.getenv().getOrDefault("SUMO_DIRECTORY", ""),
-                System.getenv("SUMO_BINARY")
-        );
-
-        var service = new AccidentSimulationService(
-                config,
-                new ReseauSumoService(),
-                interventions,
-                utilisateurs
-        );
-
-        var reference = service.run(false, false, 0);
-        var controlled = service.run(true, false, 0);
+        interventions.deleteAll();
+        utilisateurs.deleteAll();
+        utilisateur = utilisateurs.saveAndFlush(utilisateur);
+        var first = mission(utilisateur);
+        var second = mission(utilisateur);
+        var reference = service.run(first.getId(), false, false, 0);
+        var controlled = service.run(second.getId(), true, false, 0);
+        assertEquals(first.getId(), reference.etat().interventionId());
+        assertEquals(second.getId(), controlled.etat().interventionId());
+        assertEquals(2, interventions.count(), "La simulation ne doit pas créer de doublon.");
 
         assertEquals("ARRIVEE", reference.etat().statut());
         assertEquals("ARRIVEE", controlled.etat().statut());
@@ -130,29 +134,36 @@ class AccidentSimulationIntegrationTest {
                 )
         );
 
-        var captured = ArgumentCaptor.forClass(
-                InterventionEntity.class
-        );
-
-        verify(interventions, times(2)).save(captured.capture());
-
-        for (var intervention : captured.getAllValues()) {
-            assertSame(
-                    utilisateur,
-                    intervention.getUtilisateur()
-            );
-
-            assertEquals(
-                    "ARRIVEE",
-                    intervention.getStatut()
-            );
-        }
-
-        var savedControlled = captured.getAllValues().get(1);
-
-        assertEquals(
-                controlled.etat().tempsSimulation(),
-                savedControlled.getTempsSimulation()
-        );
+        var saved = interventions.findById(second.getId()).orElseThrow();
+        assertEquals(utilisateur.getId(), saved.getUtilisateur().getId());
+        assertEquals("ARRIVEE", saved.getStatut());
+        assertNotNull(saved.getDateDebut());
+        assertNotNull(saved.getDateFin());
+        assertEquals(controlled.etat().tempsSimulation(), saved.getTempsSimulation());
     }
+    @ParameterizedTest
+    @ValueSource(ints = {7, 42, 123, 2026, 1000})
+    void incidentAleatoireDetecteEtContourneSansDoublon(int seed) {
+        interventions.deleteAll(); utilisateurs.deleteAll();
+        var user = utilisateurs.saveAndFlush(new UtilisateurEntity(
+                "Feu Test", "feu@example.test", "hash", Role.CHAUFFEUR));
+        var mission = mission(user);
+        var auth = new TestingAuthenticationToken(user.getEmail(), null, "ROLE_CHAUFFEUR");
+        var result = feu.run(mission.getId(), true, 0, auth, seed);
+        assertEquals("ARRIVEE", result.statut());
+        assertEquals(seed, result.graine());
+        assertTrue(result.detourApplique(), "Un détour doit suivre la détection dans cet essai.");
+        assertEquals(1, result.blocages().size());
+        assertTrue(result.blocages().get(0).detecteA() >= result.depart() + 8);
+        assertNotEquals(result.routeInitiale(), result.route());
+        assertTrue(interventions.findById(mission.getId()).orElseThrow().isDetourApplique());
+        assertEquals(mission.getId(), result.interventionId());
+        assertEquals(1, interventions.count());
+        assertEquals("ARRIVEE", interventions.findById(mission.getId()).orElseThrow().getStatut());
+        assertFalse(result.route().isEmpty());
+        assertFalse(result.feux().isEmpty());
+        assertFalse(result.vehicules().isEmpty());
+        assertEquals("INACTIVE", feu.scene(new TestingAuthenticationToken("other@example.test", null, "ROLE_CHAFFEUR")).statut());
+    }
+
 }
