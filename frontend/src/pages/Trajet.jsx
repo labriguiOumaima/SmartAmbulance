@@ -26,9 +26,7 @@ function FitRoute({ points }) {
   }, [map, signature])
   return null
 }
-function duration(s) {
-  if (!Number.isFinite(s.depart) || !Number.isFinite(s.tempsSimulation)) return '—'
-  const n = Math.max(0, Math.floor(s.tempsSimulation - s.depart))
+function formatSeconds(n) {
   return `${Math.floor(n / 60)} min ${String(n % 60).padStart(2, '0')} s`
 }
 export default function Trajet() {
@@ -80,6 +78,26 @@ export default function Trajet() {
   const route = (scene.route || []).map(coordinates).filter(Boolean)
   const initial = preferences.originalRoute && scene.detourApplique ? (scene.routeInitiale || []).map(coordinates).filter(Boolean) : []
   const ambulance = coordinates(scene.ambulance?.position), destination = route.length ? route[route.length - 1] : null
+  const [prediction, setPrediction] = useState(null), [predictionError, setPredictionError] = useState('')
+  const predictionMission = scene.statut === 'EN_ROUTE' && ambulance && destination ? scene.interventionId : null
+  useEffect(() => {
+    setPrediction(null); setPredictionError('')
+    if (predictionMission == null) return
+    let cancelled = false, timer
+    const controller = new AbortController()
+    async function refresh() {
+      try {
+        const res = await fetch('/api/chauffeur/travel-time', { credentials: 'include', cache: 'no-store', signal: controller.signal })
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !Number.isFinite(data?.travelTimeInSeconds)) throw new Error(data?.message || 'Estimation TomTom indisponible.')
+        if (!cancelled) { setPrediction(data); setPredictionError('') }
+      } catch (e) {
+        if (!cancelled) { setPrediction(null); setPredictionError(e.message) }
+      } finally { if (!cancelled) timer = setTimeout(refresh, 30000) }
+    }
+    refresh()
+    return () => { cancelled = true; clearTimeout(timer); controller.abort() }
+  }, [predictionMission])
   const speed = Number.isFinite(scene.ambulance?.vitesse) ? Math.round(scene.ambulance.vitesse * 3.6) : null
   const badge = scene.statut === 'ERREUR' ? 'danger' : scene.statut === 'ARRIVEE' ? 'ok' : 'warn'
   const incident = Boolean(scene.blocages?.length)
@@ -102,9 +120,18 @@ export default function Trajet() {
       <b>{incident ? (scene.detourApplique ? 'Blocage détecté · Itinéraire recalculé' : 'Blocage détecté') : 'Suivi du trafic'}</b>
       <div style={{ marginTop: 5 }}>{scene.message || 'Sélectionne une mission attribuée pour commencer.'}</div></div>
     <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-      <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', padding: '16px 20px', borderBottom: '1px solid #e2e8f0' }}>
-        <span><b>Durée simulée :</b> {duration(scene)}</span><span><b>Vitesse :</b> {speed === null ? '—' : `${speed} km/h`}</span>
-        <span><b>Véhicules présents :</b> {(scene.vehicules || []).length}</span></div>
+      <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0' }}>
+        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 150px' }}><small className="muted">Temps restant estimé</small>
+            <div style={{ fontSize: 24, fontWeight: 700, color: '#15803d' }}>{predictionMission != null && prediction ? formatSeconds(prediction.travelTimeInSeconds) : '—'}</div></div>
+          <div style={{ flex: '1 1 150px' }}><small className="muted">Distance estimée</small>
+            <div style={{ fontSize: 24, fontWeight: 700 }}>{predictionMission != null && prediction ? `${(prediction.lengthInMeters / 1000).toFixed(2)} km` : '—'}</div></div>
+          <div style={{ flex: '1 1 150px' }}><small className="muted">Vitesse simulée</small>
+            <div style={{ fontSize: 24, fontWeight: 700 }}>{speed === null ? '—' : `${speed} km/h`}</div></div>
+        </div>
+        {predictionMission != null && !prediction && <p className="muted">{predictionError || 'Calcul de la prédiction…'}</p>}
+        <small className="muted">Estimation TomTom · Actualisation toutes les 30 s · Itinéraire potentiellement différent de SUMO.</small>
+      </div>
       <MapContainer center={CASABLANCA} zoom={15} style={{ height: '65vh', minHeight: 420, width: '100%' }}>
         <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <FitRoute points={[...initial, ...route]} />
