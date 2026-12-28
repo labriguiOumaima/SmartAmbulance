@@ -1,0 +1,49 @@
+name: smartambulance-devops
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: smartambulance
+      POSTGRES_USER: ambulance
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ambulance -d smartambulance"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: smartambulance-backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/smartambulance
+      DB_USER: ambulance
+      DB_PASSWORD: ${DB_PASSWORD}
+      SUMO_BINARY: sumo
+      SUMO_DIRECTORY: /app/simulation
+      FRONTEND_ORIGINS: http://localhost:3000
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD}
+    ports:
+      - "127.0.0.1:8090:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    image: smartambulance-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
