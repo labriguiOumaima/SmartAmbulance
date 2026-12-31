@@ -1,7 +1,7 @@
 name: SmartAmbulance CD
 
 on:
-  workflow_dispatch:
+  workflow_call:
 
 jobs:
   deploy:
@@ -16,6 +16,9 @@ jobs:
           username: ${{ secrets.AZURE_USER }}
           key: ${{ secrets.AZURE_SSH_KEY }}
           script: |
+            set -e
             cd /home/azureuser/SmartAmbulance
+            test "$(git branch --show-current)" = devops
             git pull --ff-only origin devops
             docker compose up -d --build
+            docker compose ps

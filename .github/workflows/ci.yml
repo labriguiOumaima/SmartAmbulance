@@ -1,13 +1,12 @@
-
 name: SmartAmbulance CI
 
 on:
   push:
     branches:
-      - devops-ci-cd
+      - devops
   pull_request:
     branches:
-      - devops-ci-cd
+      - devops
 
 jobs:
   backend:
@@ -54,3 +53,10 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+  deploy:
+    name: Continuous Deployment
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/devops'
+    uses: ./.github/workflows/cd.yml
+    secrets: inherit
