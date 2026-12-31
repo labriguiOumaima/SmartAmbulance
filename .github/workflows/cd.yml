@@ -20,5 +20,5 @@ jobs:
             cd /home/azureuser/SmartAmbulance
             test "$(git branch --show-current)" = devops
             git pull --ff-only origin devops
-            docker compose up -d --build
-            docker compose ps
+            sudo -n docker compose up -d --build
+            sudo -n docker compose ps
